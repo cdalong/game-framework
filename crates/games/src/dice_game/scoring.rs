@@ -1,7 +1,7 @@
 use gf_components::dice::DiceCounts;
 use serde::{Deserialize, Serialize};
 
-use super::FarkleSettings;
+use super::DiceGameSettings;
 
 /// A set of scoring dice that a player may keep from a roll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +15,7 @@ pub struct Keep {
 /// Every choice of dice in which each one scores, ordered by points and then by dice kept.
 /// Choices with the same points and number of dice play the same, so only one is listed.
 /// Empty means nothing scores.
-pub fn keeps(settings: &FarkleSettings, roll: &DiceCounts) -> Vec<Keep> {
+pub fn keeps(settings: &DiceGameSettings, roll: &DiceCounts) -> Vec<Keep> {
     let rolled = roll.total();
     let mut found: Vec<Keep> = scoring_subsets(settings, roll)
         .into_iter()
@@ -33,7 +33,7 @@ pub fn keeps(settings: &FarkleSettings, roll: &DiceCounts) -> Vec<Keep> {
     found
 }
 
-fn scoring_subsets(settings: &FarkleSettings, roll: &DiceCounts) -> Vec<(DiceCounts, u32)> {
+fn scoring_subsets(settings: &DiceGameSettings, roll: &DiceCounts) -> Vec<(DiceCounts, u32)> {
     let mut subsets = vec![(DiceCounts::default(), 0)];
     for (face, rolled) in (1..=6).zip(roll.0) {
         // Extend every subset so far by each scoring number of this face.
@@ -83,7 +83,7 @@ mod tests {
     type Case = (&'static [u8], &'static [(u32, u8)]);
 
     /// The keeps for a roll, as (points, dice kept).
-    fn listed(settings: &FarkleSettings, faces: &[u8]) -> Vec<(u32, u8)> {
+    fn listed(settings: &DiceGameSettings, faces: &[u8]) -> Vec<(u32, u8)> {
         keeps(settings, &DiceCounts::from_faces(faces))
             .iter()
             .map(|k| (k.points, k.dice.total()))
@@ -129,7 +129,7 @@ mod tests {
         ];
         for (faces, expected) in cases {
             assert_eq!(
-                listed(&FarkleSettings::default(), faces),
+                listed(&DiceGameSettings::default(), faces),
                 expected,
                 "{faces:?}"
             );
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn every_keep_fits_its_roll_and_is_listed_once() {
         for (roll, _) in all_rolls(6) {
-            let keeps = keeps(&FarkleSettings::default(), &roll);
+            let keeps = keeps(&DiceGameSettings::default(), &roll);
             for keep in &keeps {
                 assert!(keep.points > 0 && keep.dice.total() > 0, "{roll:?}");
                 assert!((0..6).all(|i| keep.dice.0[i] <= roll.0[i]), "{roll:?}");
@@ -162,7 +162,7 @@ mod tests {
         for (n, expected) in (1..=6).zip(expected) {
             let bust: f64 = all_rolls(n)
                 .iter()
-                .filter(|(roll, _)| keeps(&FarkleSettings::default(), roll).is_empty())
+                .filter(|(roll, _)| keeps(&DiceGameSettings::default(), roll).is_empty())
                 .map(|(_, p)| p)
                 .sum();
             assert!((bust - expected).abs() < 1e-12, "{n} dice: {bust}");
@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn keeping_everything_returns_all_dice() {
         let keeps = keeps(
-            &FarkleSettings::default(),
+            &DiceGameSettings::default(),
             &DiceCounts::from_faces(&[1, 1, 1]),
         );
         let next: Vec<_> = keeps.iter().map(|k| (k.points, k.next_dice)).collect();
@@ -181,9 +181,9 @@ mod tests {
 
     #[test]
     fn zero_leaves_the_straight_out() {
-        let settings = FarkleSettings {
+        let settings = DiceGameSettings {
             straight: 0,
-            ..FarkleSettings::default()
+            ..DiceGameSettings::default()
         };
         assert_eq!(
             listed(&settings, &[1, 2, 3, 4, 5, 6]),

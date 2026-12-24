@@ -2,25 +2,25 @@ use gf_components::dice::{self, DiceCounts};
 use gf_core::{Game, GameRng, Seat, Turn};
 use serde::{Deserialize, Serialize};
 
-use super::{FarkleSettings, Keep, SettingsError, keeps};
+use super::{DiceGameSettings, Keep, SettingsError, keeps};
 
-/// Two-player Farkle, won by reaching the target exactly.
+/// The rules of two-player Dice, won by reaching the target exactly.
 #[derive(Clone, Debug)]
-pub struct Farkle {
-    settings: FarkleSettings,
+pub struct DiceGame {
+    settings: DiceGameSettings,
 }
 
-impl Farkle {
-    pub fn new(settings: FarkleSettings) -> Result<Self, SettingsError> {
+impl DiceGame {
+    pub fn new(settings: DiceGameSettings) -> Result<Self, SettingsError> {
         settings.check()?;
         Ok(Self { settings })
     }
 
-    pub fn settings(&self) -> &FarkleSettings {
+    pub fn settings(&self) -> &DiceGameSettings {
         &self.settings
     }
 
-    fn pass_turn(&self, s: &mut FarkleState) {
+    fn pass_turn(&self, s: &mut DiceGameState) {
         s.current = 1 - s.current;
         s.turn_points = 0;
         s.dice = self.settings.dice;
@@ -36,13 +36,13 @@ pub enum Then {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FarkleAction {
+pub struct DiceGameAction {
     pub keep: Keep,
     pub then: Then,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FarkleState {
+pub struct DiceGameState {
     pub scores: [u32; 2],
     pub current: Seat,
     /// Points set aside this turn and not yet banked.
@@ -53,27 +53,27 @@ pub struct FarkleState {
     pub roll: Option<DiceCounts>,
 }
 
-/// Farkle hides nothing, so this is the whole position from one seat's side.
+/// Dice hides nothing, so this is the whole position from one seat's side.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FarkleView {
+pub struct DiceGameView {
     pub me: u32,
     pub opponent: u32,
     pub turn_points: u32,
     pub roll: DiceCounts,
 }
 
-impl Game for Farkle {
-    type State = FarkleState;
-    type Action = FarkleAction;
+impl Game for DiceGame {
+    type State = DiceGameState;
+    type Action = DiceGameAction;
     type Outcome = DiceCounts;
-    type View = FarkleView;
+    type View = DiceGameView;
 
     fn seats(&self) -> usize {
         2
     }
 
-    fn start(&self) -> FarkleState {
-        FarkleState {
+    fn start(&self) -> DiceGameState {
+        DiceGameState {
             scores: [0, 0],
             current: 0,
             turn_points: 0,
@@ -82,7 +82,7 @@ impl Game for Farkle {
         }
     }
 
-    fn turn(&self, s: &FarkleState) -> Turn {
+    fn turn(&self, s: &DiceGameState) -> Turn {
         if s.scores.contains(&self.settings.target) {
             Turn::Over
         } else if s.roll.is_some() {
@@ -92,7 +92,7 @@ impl Game for Farkle {
         }
     }
 
-    fn actions(&self, s: &FarkleState) -> Vec<FarkleAction> {
+    fn actions(&self, s: &DiceGameState) -> Vec<DiceGameAction> {
         let Some(roll) = &s.roll else {
             return Vec::new();
         };
@@ -103,13 +103,13 @@ impl Game for Farkle {
             let past_target = score + turn_total > self.settings.target;
             // Going past the target ends the turn whatever the player does, so it is offered once.
             if past_target || score > 0 || turn_total >= self.settings.entry {
-                actions.push(FarkleAction {
+                actions.push(DiceGameAction {
                     keep,
                     then: Then::Bank,
                 });
             }
             if !past_target {
-                actions.push(FarkleAction {
+                actions.push(DiceGameAction {
                     keep,
                     then: Then::Roll,
                 });
@@ -118,7 +118,7 @@ impl Game for Farkle {
         actions
     }
 
-    fn apply(&self, s: &mut FarkleState, a: &FarkleAction) {
+    fn apply(&self, s: &mut DiceGameState, a: &DiceGameAction) {
         let turn_total = s.turn_points + a.keep.points;
         match a.then {
             Then::Roll => {
@@ -136,15 +136,15 @@ impl Game for Farkle {
         }
     }
 
-    fn sample(&self, s: &FarkleState, rng: &mut GameRng) -> DiceCounts {
+    fn sample(&self, s: &DiceGameState, rng: &mut GameRng) -> DiceCounts {
         dice::roll(s.dice, rng)
     }
 
-    fn outcomes(&self, s: &FarkleState) -> Option<Vec<(DiceCounts, f64)>> {
+    fn outcomes(&self, s: &DiceGameState) -> Option<Vec<(DiceCounts, f64)>> {
         Some(dice::all_rolls(s.dice))
     }
 
-    fn resolve(&self, s: &mut FarkleState, o: &DiceCounts) {
+    fn resolve(&self, s: &mut DiceGameState, o: &DiceCounts) {
         if keeps(&self.settings, o).is_empty() {
             self.pass_turn(s);
         } else {
@@ -152,8 +152,8 @@ impl Game for Farkle {
         }
     }
 
-    fn view(&self, s: &FarkleState, seat: Seat) -> FarkleView {
-        FarkleView {
+    fn view(&self, s: &DiceGameState, seat: Seat) -> DiceGameView {
+        DiceGameView {
             me: s.scores[seat],
             opponent: s.scores[1 - seat],
             turn_points: s.turn_points,
@@ -161,7 +161,7 @@ impl Game for Farkle {
         }
     }
 
-    fn result(&self, s: &FarkleState) -> Option<Vec<f64>> {
+    fn result(&self, s: &DiceGameState) -> Option<Vec<f64>> {
         let winner = s.scores.iter().position(|p| *p == self.settings.target)?;
         Some(if winner == 0 {
             vec![1.0, 0.0]
@@ -170,7 +170,7 @@ impl Game for Farkle {
         })
     }
 
-    fn fields(&self, s: &FarkleState) -> Vec<(&'static str, f64)> {
+    fn fields(&self, s: &DiceGameState) -> Vec<(&'static str, f64)> {
         vec![
             ("score", f64::from(s.scores[s.current])),
             ("opponent_score", f64::from(s.scores[1 - s.current])),

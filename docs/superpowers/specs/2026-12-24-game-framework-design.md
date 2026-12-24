@@ -5,7 +5,7 @@ Status: approved 2026-12-24. Items marked **(call)** were proposed by Claude and
 ## Why
 
 Find out which strategies work in board, card and dice games by simulating them.
-The driving example: in Farkle, does rolling more aggressively help?
+The driving example: in Dice (the game usually called Farkle), does rolling more aggressively help?
 
 An earlier Java project, `cdalong/dice`, answers this for one game. Its ideas are worth keeping:
 players, dice, randomizers and data collection. Its structure is not. Rules, strategy and statistics
@@ -18,7 +18,7 @@ safely run in parallel.
 - Players with interchangeable, adjustable strategies that can be compared fairly.
 - Data collection that works for every game without the game knowing about it.
 - A generic way to value positions, so bots can eventually work out strategies themselves.
-- Farkle first. Its headline result, confirmed by the owner, is a strategy a person can remember, plus how much it
+- Dice first. Its headline result, confirmed by the owner, is a strategy a person can remember, plus how much it
   gives up against perfect play.
 
 ## Non-goals
@@ -30,7 +30,7 @@ safely run in parallel.
 
 ## Anti-goals
 
-- Farkle assumptions leaking into the core: a fixed two players, "score", "roll", "bust".
+- Dice assumptions leaking into the core: a fixed two players, "score", "roll", "bust".
 - Reporting that one strategy beats another when the difference is within noise.
 - Building components before a game needs them.
 
@@ -40,7 +40,7 @@ safely run in parallel.
 |---|---|
 | **A. Small core plus a parts library (chosen)** | Fast and flexible, and the compiler catches mistakes. New games require Rust. |
 | B. Games as data | New games need no Rust, but this means inventing a language that unusual rules break. |
-| C. Farkle first, generalize later | Quickest first result, but likely to bake in Farkle assumptions as `dice` did. |
+| C. Dice first, generalize later | Quickest first result, but likely to bake in Dice assumptions as `cdalong/dice` did. |
 
 Owner's decisions: approach A, Rust for the engine, Python for analysis, a UI later.
 
@@ -95,7 +95,7 @@ Rules that hold for every game:
 - **Games never generate randomness.** `sample` draws from a generator the runner passes in.
   `outcomes` lists every possibility with its probability, for exact solving. It returns `None` when
   there are too many to list, such as a shuffled deck.
-- **Strategies receive a view, never the state.** In Farkle the view contains everything.
+- **Strategies receive a view, never the state.** In Dice the view contains everything.
 - **Results are per seat and sum to 1.** A win is 1, a loss 0, and ties share. A game played for stakes
   scales its payoffs to fit, so that winning more still counts for more.
 - **Illegal choices are errors.** The runner stops that run and reports the seed; it never substitutes a move.
@@ -150,23 +150,26 @@ Bots improve in stages, each compared with the one before:
    an extension, designed when the first such game is added.
 3. **Self-taught:** learn an `Evaluator` through self-play. Needs its own design later.
 
-## Farkle
+## Dice
+
+The game usually called Farkle. The owner calls it Dice. In code it is `dice_game`, because `dice` is the shared
+dice-rolling component; on the command line it is `dice`.
 
 Two players, six dice. Every row is a setting; these are the defaults.
 
 | Rule | Default | Source |
 |---|---|---|
-| Singles | 1 = 100, 5 = 50 | `dice` |
-| Three of a kind | face x 100; three 1s = 1,000 | `dice` |
-| Four / five / six of a kind | 2x / 4x / 6x the three-of-a-kind score | `dice` |
-| Straight 1-6 | 1,500 | `dice` |
-| Three pairs | no bonus | `dice` |
-| Getting on the board | 1,000 in one turn | `dice` |
-| After getting on the board | may keep rolling in the same turn | **(call)**; `dice` forced a stop |
-| All six dice scored | may bank, or roll all six and keep the points | `dice` |
-| Winning | exactly 10,000 | `dice` |
-| Going over 10,000 | the turn ends at once and scores nothing | `dice`; ending at once is a **(call)** |
-| Stealing | not in the first version | **(call)**; unused in `dice` |
+| Singles | 1 = 100, 5 = 50 | `cdalong/dice` |
+| Three of a kind | face x 100; three 1s = 1,000 | `cdalong/dice` |
+| Four / five / six of a kind | 2x / 4x / 6x the three-of-a-kind score | `cdalong/dice` |
+| Straight 1-6 | 1,500 | `cdalong/dice` |
+| Three pairs | no bonus | `cdalong/dice` |
+| Getting on the board | 1,000 in one turn | `cdalong/dice` |
+| After getting on the board | may keep rolling in the same turn | **(call)**; `cdalong/dice` forced a stop |
+| All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
+| Winning | exactly 10,000 | `cdalong/dice` |
+| Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
+| Stealing | not in the first version | **(call)**; unused in `cdalong/dice` |
 
 A turn: roll; if nothing scores, the turn ends with no points. Otherwise the player keeps any non-empty
 set of dice in which every die scores, then banks or rolls the rest. Banking is illegal until the
@@ -174,7 +177,7 @@ player is on the board or this turn reaches the entry score. Points add up only 
 
 Only the exact-10,000 finish is built first. "First past 10,000, then one last turn each" is a later setting.
 
-### Farkle strategies
+### Dice strategies
 
 - **Random:** a baseline and a rules test.
 - **Threshold:** a stopping score for each number of dice left, plus which dice to keep: all scoring
@@ -194,13 +197,13 @@ score, giving at most tens of millions of positions.
 
 Banking always raises a score, so score pairs can be solved from high to low. The one loop is both
 players repeatedly scoring nothing, which is solved by iterating within that pair.
-The solver is Farkle-specific and lives in `strategies`. It uses the same rules code and `outcomes` as simulation, so the two cannot drift apart.
+The solver is specific to Dice and lives in `strategies`. It uses the same rules code and `outcomes` as simulation, so the two cannot drift apart.
 
 A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.
 
 ## Second game
 
-**(call)** Connect Four. It has a board and no dice, so it exposes Farkle assumptions in the core. It is
+**(call)** Connect Four. It has a board and no dice, so it exposes Dice assumptions in the core. It is
 also small, and it is known that the first player wins with perfect play, which gives search a known target.
 Can't Stop is a good later game, since it combines dice with a board.
 
@@ -226,7 +229,7 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 - Same seed gives identical results on one thread and many.
 - Replaying a recording reproduces the final position.
 - Solver, all with fixed seeds:
-  - A scaled-down Farkle (low target, fewer dice) matches a separate, simple solver.
+  - A scaled-down Dice (low target, fewer dice) matches a separate, simple solver.
   - Positions near 10,000 match hand calculations.
   - No single different choice improves on the table's value at any position.
   - The predicted win rate **for the first player** matches simulation. A seat-balanced rate would be 50% for
@@ -237,12 +240,12 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 
 | Step | Builds | Done when |
 |---|---|---|
-| 1. Playable Farkle | Core, dice, Farkle rules, Random and Threshold, seeded runner | One command plays a repeatable game and prints it |
+| 1. Playable Dice | Core, dice, Dice rules, Random and Threshold, seeded runner | One command plays a repeatable game and prints it |
 | 2. First answer | Matchups, sweeps, parallel runs, recording, Python notebook | A chart shows win rate against aggression, with confidence intervals |
 | 3. Perfect play | Solver, Optimal, strategy cost | Every solver test passes, and the best simple rule has a known cost |
 | 4. Prove it's generic | Connect Four and a board component | It runs through the same runner and experiments; any core changes are written down |
 | 5. A card game | Kuhn poker and a deck component | It runs through the same runner and experiments, no view reveals a hidden card, and the known best play gives the known value |
-| 6. Bots that search | Tree search | It beats Random at Farkle and Connect Four, and its Farkle cost is measured |
+| 6. Bots that search | Tree search | It beats Random at Dice and Connect Four, and its Dice cost is measured |
 | 7. See it | Browser UI for replays and charts | Needs its own design |
 | 8. Self-taught bots | Learned evaluators | Needs its own design |
 

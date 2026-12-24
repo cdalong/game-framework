@@ -2,7 +2,7 @@ use thiserror::Error;
 
 /// The house rules in play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FarkleSettings {
+pub struct DiceGameSettings {
     /// Dice rolled at the start of a turn, 1 to 6.
     pub dice: u8,
     /// Points needed in one turn to get on the board.
@@ -13,7 +13,7 @@ pub struct FarkleSettings {
     pub straight: u32,
 }
 
-impl Default for FarkleSettings {
+impl Default for DiceGameSettings {
     fn default() -> Self {
         Self {
             dice: 6,
@@ -40,7 +40,7 @@ pub enum SettingsError {
     EntryAboveTarget { entry: u32, target: u32 },
 }
 
-impl FarkleSettings {
+impl DiceGameSettings {
     pub(super) fn check(&self) -> Result<(), SettingsError> {
         if !(1..=6).contains(&self.dice) {
             return Err(SettingsError::Dice(self.dice));

@@ -1,10 +1,10 @@
-# Farkle Engine Implementation Plan (roadmap steps 1-3)
+# Dice Engine Implementation Plan (roadmap steps 1-3)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A reusable Rust game engine that simulates Farkle, measures whether aggression helps, and finds the best simple rule and its cost against perfect play.
+**Goal:** A reusable Rust game engine that simulates Dice (the game usually called Farkle), measures whether aggression helps, and finds the best simple rule and its cost against perfect play.
 
-**Architecture:** One Cargo crate per layer (`core` <- `components` <- `games` <- `strategies` <- `experiments` <- `cli`). Games describe rules and never create randomness; the runner supplies it from seeded streams. The solver reuses the Farkle scoring code, stores only start-of-turn values, and rebuilds the rest of a turn on demand.
+**Architecture:** One Cargo crate per layer (`core` <- `components` <- `games` <- `strategies` <- `experiments` <- `cli`). Games describe rules and never create randomness; the runner supplies it from seeded streams. The solver reuses the Dice scoring code, stores only start-of-turn values, and rebuilds the rest of a turn on demand.
 
 **Tech Stack:** Rust 1.101 (edition 2024), rand 0.10.5, rand_chacha 0.10.1, rayon 1.12, serde 1, serde_json 1, arrow and parquet 60.2, clap 4.6, thiserror 2; Python 3 with polars, matplotlib and Jupyter, managed by uv.
 
@@ -20,7 +20,7 @@
 - Unfinished games count as an equal share each. Always show the unfinished share; flag results above 1%.
 - Every win rate is reported with a 95% confidence interval and the number of games.
 - Pin `rand` and `rand_chacha` with `=`; recorded seeds depend on their exact output.
-- Farkle defaults: 2 players, 6 dice, entry 1,000, target exactly 10,000, straight 1,500, no three-pairs bonus.
+- Dice defaults: 2 players, 6 dice, entry 1,000, target exactly 10,000, straight 1,500, no three-pairs bonus.
 - Before every commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 
 ## Review Focus
@@ -37,16 +37,16 @@
 |---|---|
 | `crates/core/src/{game,strategy,seed,runner,replay}.rs` | Contracts, random streams, playing one game, rebuilding a game |
 | `crates/components/src/dice.rs` | Dice counts, sampling, listing rolls with probabilities |
-| `crates/games/src/farkle/{settings,scoring,rules}.rs` | Farkle |
+| `crates/games/src/dice_game/{settings,scoring,rules}.rs` | Dice |
 | `crates/strategies/src/random.rs` | Random bot for any game |
-| `crates/strategies/src/farkle/{threshold,optimal,solver,exact,search}.rs` | Farkle bots, solver, exact policy evaluation, rule search |
+| `crates/strategies/src/dice_game/{threshold,optimal,solver,exact,search}.rs` | Dice bots, solver, exact policy evaluation, rule search |
 | `crates/experiments/src/{matchup,stats,sweep,record}.rs` | Many games, intervals, sweeps, files |
 | `crates/cli/src/{main,spec}.rs` | Commands; parsing strategy names |
 | `analysis/` | `charts.py`, `aggression.ipynb`, `pyproject.toml` |
 
 ---
 
-## Step 1: Playable Farkle
+## Step 1: Playable Dice
 
 ### Task 1: Core contract and runner
 
@@ -113,7 +113,7 @@ Random streams: seed ChaCha8 with `run`, then `set_stream(game * 64 + k)`, where
 - [ ] **Step 3:** `cargo test -p gf-core` fails to compile. Implement, then expect 7 passed.
 - [ ] **Step 4: Commit** `feat: core game contract and seeded runner`
 
-### Task 2: Dice
+### Task 2: Dice-rolling component
 
 **Files:** Create `crates/components/src/dice.rs`, with tests in the same file.
 
@@ -134,16 +134,16 @@ pub fn all_rolls(n: u8) -> Vec<(DiceCounts, f64)>;   // distinct counts, multino
 - [ ] **Step 2:** Confirm failure, implement, confirm `cargo test -p gf-components` passes.
 - [ ] **Step 3: Commit** `feat: dice component`
 
-### Task 3: Farkle scoring
+### Task 3: Dice scoring
 
-**Files:** Create `crates/games/src/farkle/{mod,settings,scoring}.rs`.
+**Files:** Create `crates/games/src/dice_game/{mod,settings,scoring}.rs`.
 
 **Interfaces - Produces:**
 
 ```rust
-pub struct FarkleSettings { pub dice: u8, pub entry: u32, pub target: u32, pub straight: u32 }  // Default per Global Constraints
+pub struct DiceGameSettings { pub dice: u8, pub entry: u32, pub target: u32, pub straight: u32 }  // Default per Global Constraints
 pub struct Keep { pub dice: DiceCounts, pub points: u32, pub next_dice: u8 }  // next_dice is the full set when all are kept
-pub fn keeps(settings: &FarkleSettings, roll: &DiceCounts) -> Vec<Keep>;      // empty = nothing scores
+pub fn keeps(settings: &DiceGameSettings, roll: &DiceCounts) -> Vec<Keep>;      // empty = nothing scores
 ```
 
 `keeps` lists every non-empty subset in which every die scores, one per distinct (points, number kept), sorted by points then number kept. A straight needs six dice.
@@ -161,22 +161,22 @@ pub fn keeps(settings: &FarkleSettings, roll: &DiceCounts) -> Vec<Keep>;      //
   - `bust_odds`: the probability that `keeps` is empty for 1-6 dice is exactly 2/3, 4/9, 5/18, 17/108, 25/324 and 5/162 (within 1e-12).
   - `keeping_everything_returns_all_dice`: keeping 1 1 1 from three dice has `next_dice == 6`.
 - [ ] **Step 2:** Confirm failure, implement, confirm pass.
-- [ ] **Step 3: Commit** `feat: farkle scoring`
+- [ ] **Step 3: Commit** `feat: dice game scoring`
 
-### Task 4: Farkle rules
+### Task 4: Dice rules
 
-**Files:** Create `crates/games/src/farkle/rules.rs`. Test: `crates/games/tests/farkle.rs`.
+**Files:** Create `crates/games/src/dice_game/rules.rs`. Test: `crates/games/tests/dice_game.rs`.
 
 **Interfaces - Produces:**
 
 ```rust
-pub struct Farkle { /* settings */ }
-impl Farkle { pub fn new(settings: FarkleSettings) -> Result<Self, SettingsError>; pub fn settings(&self) -> &FarkleSettings; }
+pub struct DiceGame { /* settings */ }
+impl DiceGame { pub fn new(settings: DiceGameSettings) -> Result<Self, SettingsError>; pub fn settings(&self) -> &DiceGameSettings; }
 pub enum Then { Bank, Roll }
-pub struct FarkleAction { pub keep: Keep, pub then: Then }
-pub struct FarkleState { pub scores: [u32; 2], pub current: Seat, pub turn_points: u32, pub dice: u8, pub roll: Option<DiceCounts> }
-pub struct FarkleView { pub me: u32, pub opponent: u32, pub turn_points: u32, pub roll: DiceCounts }
-// impl Game for Farkle: Action = FarkleAction, Outcome = DiceCounts, View = FarkleView
+pub struct DiceGameAction { pub keep: Keep, pub then: Then }
+pub struct DiceGameState { pub scores: [u32; 2], pub current: Seat, pub turn_points: u32, pub dice: u8, pub roll: Option<DiceCounts> }
+pub struct DiceGameView { pub me: u32, pub opponent: u32, pub turn_points: u32, pub roll: DiceCounts }
+// impl Game for DiceGame: Action = DiceGameAction, Outcome = DiceCounts, View = DiceGameView
 ```
 
 Rules the types don't show:
@@ -196,11 +196,11 @@ Rules the types don't show:
   - `bad_settings_rejected`: target 10,025, entry 11,000 and 7 dice each return an error naming the setting.
   - `random_play_is_sane`: for 2,000 games of random legal play with target 2,000 and limit 5,000, scores never pass the target, finished results sum to 1, and `outcomes` sums to 1 at every chance point.
 - [ ] **Step 2:** Confirm failure, implement, confirm pass.
-- [ ] **Step 3: Commit** `feat: farkle rules`
+- [ ] **Step 3: Commit** `feat: dice game rules`
 
 ### Task 5: Random and Threshold strategies
 
-**Files:** Create `crates/strategies/src/random.rs`, `crates/strategies/src/farkle/{mod,threshold}.rs`.
+**Files:** Create `crates/strategies/src/random.rs`, `crates/strategies/src/dice_game/{mod,threshold}.rs`.
 
 **Interfaces - Produces:**
 
@@ -209,10 +209,10 @@ pub struct RandomBot;                                  // Strategy<G> for every 
 pub enum KeepRule { All, Fewest }
 pub struct Threshold { pub stop_at: [u32; 6], pub keep: KeepRule }   // index = dice left to roll, minus 1
 impl Threshold { pub fn default_rule() -> Self; pub fn with_aggression(&self, a: f64) -> Self; }
-pub trait FarklePolicy: Sync {     // shared by the simulator and the exact evaluator
-    fn decide(&self, s: &FarkleSettings, me: u32, opponent: u32, turn_points: u32, keeps: &[Keep]) -> (usize, Then);
+pub trait DiceGamePolicy: Sync {     // shared by the simulator and the exact evaluator
+    fn decide(&self, s: &DiceGameSettings, me: u32, opponent: u32, turn_points: u32, keeps: &[Keep]) -> (usize, Then);
 }
-pub struct PolicyBot<P> { pub policy: P, pub settings: FarkleSettings }   // Strategy<Farkle> for any FarklePolicy
+pub struct PolicyBot<P> { pub policy: P, pub settings: DiceGameSettings }   // Strategy<DiceGame> for any DiceGamePolicy
 ```
 
 Default: `stop_at = [300, 250, 400, 1000, 2000, 10000]`, `KeepRule::All`. Aggression multiplies every stopping score, rounded to the nearest 50; 1.0 is the default.
@@ -241,11 +241,11 @@ Default: `stop_at = [300, 250, 400, 1000, 2000, 10000]`, `KeepRule::All`. Aggres
 **Interfaces - Produces:** binary `gf`; `pub fn parse_strategy(text: &str) -> Result<StrategySpec, SpecError>`. Forms: `random`, `threshold:<aggression>`, `threshold:<aggression>:fewest`, `rule:<six comma-separated scores>:<all|fewest>`, and from Task 12 `optimal`.
 
 - [ ] **Step 1: Failing tests**
-  - `gf play farkle --players threshold:1.0,random --seed 42` run twice prints identical output ending with a line that starts `Winner:`.
+  - `gf play dice --players threshold:1.0,random --seed 42` run twice prints identical output ending with a line that starts `Winner:`.
   - `treshold:1.0`, `threshold:-1` and `threshold:nan` exit non-zero and list the valid forms.
 - [ ] **Step 2:** Implement. Each choice prints as `P1  2000 | rolled 1 1 5 2 3 4 | kept 1 1 (200) | bank -> 2200`. The README covers setup, this command and the crate layout.
 - [ ] **Step 3:** Run it by hand and read one full game against the rules.
-- [ ] **Step 4: Commit** `feat: play one farkle game from the command line`
+- [ ] **Step 4: Commit** `feat: play one dice game from the command line`
 
 ---
 
@@ -316,8 +316,8 @@ The top settings are re-tested against the baseline with run seed + 1, then play
 
 - [ ] **Step 1: Failing tests**
   - `retest_uses_fresh_seeds`: re-test rows share no `GameSeed` with the first pass.
-  - `gf sweep farkle --aggression 0:3:0.25 --baseline threshold:1.0 --games 2000 --out <tmp>` writes 13 first-pass rows and prints each rate with its interval and unfinished share.
-  - `gf match farkle --players threshold:1.0,random --games 2000 --out <tmp>` reports the threshold bot above 0.9.
+  - `gf sweep dice --aggression 0:3:0.25 --baseline threshold:1.0 --games 2000 --out <tmp>` writes 13 first-pass rows and prints each rate with its interval and unfinished share.
+  - `gf match dice --players threshold:1.0,random --games 2000 --out <tmp>` reports the threshold bot above 0.9.
 - [ ] **Step 2:** Confirm failure, implement, confirm pass.
 - [ ] **Step 3: Commit** `feat: match and sweep commands`
 
@@ -329,7 +329,7 @@ The top settings are re-tested against the baseline with run seed + 1, then play
 
 - [ ] **Step 1: Failing test:** on a three-row fixture, the figure has three points at the right values and one hollow marker.
 - [ ] **Step 2:** Implement. The notebook only loads a folder and calls `charts.py`.
-- [ ] **Step 3: Get the answer.** Run `gf sweep farkle --aggression 0:3:0.25 --baseline threshold:1.0 --games 100000 --seed 1 --out results/aggression`, build the chart, and write what it shows to `docs/findings/aggression.md`, with the command and intervals.
+- [ ] **Step 3: Get the answer.** Run `gf sweep dice --aggression 0:3:0.25 --baseline threshold:1.0 --games 100000 --seed 1 --out results/aggression`, build the chart, and write what it shows to `docs/findings/aggression.md`, with the command and intervals.
 - [ ] **Step 4: Commit** `feat: aggression chart and first finding`
 
 ---
@@ -338,13 +338,13 @@ The top settings are re-tested against the baseline with run seed + 1, then play
 
 ### Task 11: Solver
 
-**Files:** Create `crates/strategies/src/farkle/solver.rs`. Test: `crates/strategies/tests/solver.rs`.
+**Files:** Create `crates/strategies/src/dice_game/solver.rs`. Test: `crates/strategies/tests/solver.rs`.
 
 **Interfaces - Produces:**
 
 ```rust
 pub struct Solution { /* settings; start-of-turn win probability for (me, opponent) */ }
-pub fn solve(settings: &FarkleSettings) -> Result<Solution, SettingsError>;
+pub fn solve(settings: &DiceGameSettings) -> Result<Solution, SettingsError>;
 impl Solution {
     pub fn first_player_win(&self) -> f64;
     pub fn start_value(&self, me: u32, opponent: u32) -> f64;
@@ -366,22 +366,22 @@ Algorithm:
 - [ ] **Step 1: Failing tests**
   - `group_counts`: 3, 6, 14, 31, 61, 115.
   - `one_five_needed`: at 9,950 each, only a single 5 wins, so with `p = 31031/46656` the player to roll wins `1 / (2 - p)` (about 0.7491), within 1e-9.
-  - `matches_simple_solver`: write a separate solver in the test file that repeatedly updates every reachable `FarkleState` using only the `Game` trait. For `{dice: 2, entry: 100, target: 500}` and `{dice: 3, entry: 200, target: 600}`, every start-of-turn value agrees within 1e-9.
+  - `matches_simple_solver`: write a separate solver in the test file that repeatedly updates every reachable `DiceGameState` using only the `Game` trait. For `{dice: 2, entry: 100, target: 500}` and `{dice: 3, entry: 200, target: 600}`, every start-of-turn value agrees within 1e-9.
   - `no_better_choice`: for 2,000 seeded random default-rules positions, evaluating every legal action through the `Game` trait finds none better than `best` by more than 1e-9.
   - `bad_settings_rejected`: target 10,025 returns the Task 4 error.
 - [ ] **Step 2:** Confirm failure, implement, confirm `cargo test --release -p gf-strategies` passes. Record the full solve time in the README.
-- [ ] **Step 3: Commit** `feat: exact farkle solver`
+- [ ] **Step 3: Commit** `feat: exact dice game solver`
 
 ### Task 12: Optimal bot and exact cost
 
-**Files:** Create `crates/strategies/src/farkle/{optimal,exact}.rs`; modify `crates/cli/src/spec.rs` to accept `optimal`.
+**Files:** Create `crates/strategies/src/dice_game/{optimal,exact}.rs`; modify `crates/cli/src/spec.rs` to accept `optimal`.
 
 **Interfaces - Produces:**
 
 ```rust
-pub struct Optimal(pub Arc<Solution>);         // FarklePolicy; caches the last pair's TurnTable per thread
-pub fn exact_win_rate(s: &FarkleSettings, a: &dyn FarklePolicy, b: &dyn FarklePolicy) -> f64;  // a's seat-balanced rate
-pub fn cost(solution: &Arc<Solution>, policy: &dyn FarklePolicy) -> f64;                        // 0.5 - rate against Optimal
+pub struct Optimal(pub Arc<Solution>);         // DiceGamePolicy; caches the last pair's TurnTable per thread
+pub fn exact_win_rate(s: &DiceGameSettings, a: &dyn DiceGamePolicy, b: &dyn DiceGamePolicy) -> f64;  // a's seat-balanced rate
+pub fn cost(solution: &Arc<Solution>, policy: &dyn DiceGamePolicy) -> f64;                        // 0.5 - rate against Optimal
 ```
 
 `exact_win_rate` uses the solver's ordering with each side's fixed choice instead of the best one, iterating from 0. It needs at least one policy that always eventually finishes; Optimal does.
@@ -396,9 +396,9 @@ pub fn cost(solution: &Arc<Solution>, policy: &dyn FarklePolicy) -> f64;        
 
 ### Task 13: Best simple rule
 
-**Files:** Create `crates/strategies/src/farkle/search.rs`; modify `crates/cli/src/main.rs`, `analysis/charts.py`, `README.md`.
+**Files:** Create `crates/strategies/src/dice_game/search.rs`; modify `crates/cli/src/main.rs`, `analysis/charts.py`, `README.md`.
 
-**Interfaces - Produces:** `pub fn best_rule(solution: &Arc<Solution>, starts: &[Threshold]) -> (Threshold, f64)`; command `gf best-rule farkle --out <folder>`.
+**Interfaces - Produces:** `pub fn best_rule(solution: &Arc<Solution>, starts: &[Threshold]) -> (Threshold, f64)`; command `gf best-rule dice --out <folder>`.
 
 Costs are exact, so there is no noise to allow for. From each start and for each keep rule, change one stopping score at a time, trying every multiple of 50 within 300 of the current value and keeping the best, until a full pass changes nothing. Starts: the default at aggression 0.5, 1.0 and 1.5. If the starts disagree, report all of them.
 
@@ -407,7 +407,7 @@ Costs are exact, so there is no noise to allow for. From each start and for each
   - `is_a_local_best`: no single 50-point change to a stopping score lowers the cost.
 - [ ] **Step 2:** Confirm failure, implement, confirm pass.
 - [ ] **Step 3: Get the answer.** Run with default rules. Confirm the winning rule with a 200,000-game simulation against Optimal, add aggression against Optimal to the chart, and write `docs/findings/best-simple-rule.md`: the rule in plain words, its cost, and the default rule's cost for comparison.
-- [ ] **Step 4: Commit** `feat: best simple farkle rule and its cost`
+- [ ] **Step 4: Commit** `feat: best simple dice game rule and its cost`
 
 ---
 
