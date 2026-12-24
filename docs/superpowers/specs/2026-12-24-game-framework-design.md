@@ -1,0 +1,238 @@
+# Game framework: design and roadmap
+
+Status: approved 2026-12-24. Items marked **(call)** were proposed by Claude and accepted with the design.
+
+## Why
+
+Find out which strategies work in board and dice games by simulating them.
+The driving example: in Farkle, does rolling more aggressively help?
+
+An earlier Java project, `cdalong/dice`, answers this for one game. Its ideas are worth keeping:
+players, dice, randomizers and data collection. Its structure is not. Rules, strategy and statistics
+share one class, dice are unseeded, and roll state is static, so nothing can be reused, repeated or
+safely run in parallel.
+
+## Goals
+
+- One framework that runs different kinds of board and dice games.
+- Players with interchangeable, adjustable strategies that can be compared fairly.
+- Data collection that works for every game without the game knowing about it.
+- A generic way to value positions, so bots can eventually work out strategies themselves.
+- Farkle first. Its headline result, confirmed by the owner, is a strategy a person can remember, plus how much it
+  gives up against perfect play.
+
+## Non-goals
+
+- Defining games in config files or a custom language.
+- Real-time games, online play, or human-versus-bot play.
+- Simultaneous moves. **(call)** They can be modelled as sequential hidden choices if ever needed.
+- Python bindings in the first version. **(call)** Python reads result files.
+
+## Anti-goals
+
+- Farkle assumptions leaking into the core: a fixed two players, "score", "roll", "bust".
+- Reporting that one strategy beats another when the difference is within noise.
+- Building components before a game needs them.
+
+## Approaches considered
+
+| Approach | Trade-off |
+|---|---|
+| **A. Small core plus a parts library (chosen)** | Fast and flexible, and the compiler catches mistakes. New games require Rust. |
+| B. Games as data | New games need no Rust, but this means inventing a language that unusual rules break. |
+| C. Farkle first, generalize later | Quickest first result, but likely to bake in Farkle assumptions as `dice` did. |
+
+Owner's decisions: approach A, Rust for the engine, Python for analysis, a UI later.
+
+## Layers
+
+A Cargo workspace with one crate per layer, so the compiler enforces the direction of dependencies.
+
+| Crate | Holds | May depend on |
+|---|---|---|
+| `core` | Game contract, strategy contract, game runner, seeded randomness, event hook | nothing here |
+| `components` | Dice now; boards, decks and tracks when a game needs them | `core` |
+| `games` | Rules only, one module per game | `core`, `components` |
+| `strategies` | Generic bots, plus per-game bots | `core`, `games` |
+| `experiments` | Matchups, sweeps, parallel runs, statistics, recording | all above |
+| `cli` | Runs experiments from the command line | all above |
+
+`analysis/` holds Python that reads result files. The UI comes later.
+
+## Core contract
+
+This shows the shape, not final signatures.
+
+```rust
+enum Turn { Choose(Seat), Chance, Over }
+
+trait Game {
+    type State: Clone;
+    type Action: Clone + Eq;
+    type Outcome: Clone;          // e.g. the faces rolled
+    type View;                    // what one seat may see
+
+    fn seats(&self) -> usize;
+    fn start(&self) -> Self::State;
+    fn turn(&self, s: &Self::State) -> Turn;
+    fn actions(&self, s: &Self::State) -> Vec<Self::Action>;
+    fn apply(&self, s: &mut Self::State, a: &Self::Action);
+    fn sample(&self, s: &Self::State, rng: &mut Rng) -> Self::Outcome;
+    fn outcomes(&self, s: &Self::State) -> Option<Vec<(Self::Outcome, f64)>>;
+    fn resolve(&self, s: &mut Self::State, o: &Self::Outcome);
+    fn view(&self, s: &Self::State, seat: Seat) -> Self::View;
+    fn result(&self, s: &Self::State) -> Option<Vec<f64>>;   // one value per seat
+    fn fields(&self, s: &Self::State) -> Vec<(&'static str, f64)>;  // for the decisions table
+}
+
+trait Strategy<G: Game> {
+    fn choose(&mut self, view: &G::View, legal: &[G::Action], rng: &mut Rng) -> G::Action;
+}
+```
+
+Rules that hold for every game:
+
+- **Games never generate randomness.** `sample` draws from a generator the runner passes in.
+  `outcomes` lists every possibility with its probability, for exact solving. It returns `None` when
+  there are too many to list, such as a shuffled deck.
+- **Strategies receive a view, never the state.** In Farkle the view contains everything.
+- **Results are per seat and sum to 1.** A win is 1, a loss 0, and ties share.
+- **Illegal choices are errors.** The runner stops that run and reports the seed; it never substitutes a move.
+- **Games have a limit on the number of choices**, set per experiment. **(call)** A game that hits it is
+  unfinished and counts as half a win for each side in a two-player game (an equal share in general). The
+  unfinished share is always shown beside the win rate, and a result with more than 1% unfinished is flagged.
+- **Search needs a state to play forward from.** Games that hide nothing also implement a small separate
+  trait that rebuilds the state from a view. It is added in step 5 and leaves `Game` unchanged.
+
+## Randomness and replay
+
+- Each game's seed derives from the run seed and the game's index, so results do not depend on thread count.
+- Chance events and each strategy use separate random streams, so changing a bot's internals does not
+  change the dice generator.
+- Use a random generator whose output is documented as stable across versions, and pin it.
+- A replay stores the game settings, the seed, and the ordered actions and outcomes. It is enough to
+  rebuild every position. This is the future UI's input.
+
+## Recording
+
+The runner emits events (game start, chance outcome, choice, game end) to an optional recorder.
+
+- **Summary**, always: one row per game with matchup, seed, seat order, result and length.
+- **Decisions**, optional: one row per choice with seat, action, and fields the game chooses to expose.
+- **Replays**, optional: saved for a sample of games, or for specified seeds.
+
+**(call)** Tables are written as Parquet, with a JSON file describing the run: settings, seed and code version.
+
+## Comparing strategies
+
+- Every matchup is played with seats rotated equally.
+- **(call)** Sweeps play every setting against one fixed baseline, the default Threshold bot. The best few
+  settings then play each other, since the best choice can depend on the opponent. Once Optimal exists,
+  sweeps also run against it.
+- Win rates are always reported with a 95% confidence interval and the number of games.
+- Sweeps vary strategy settings over a grid. The best setting found is re-tested on fresh seeds, because
+  the winner of a large sweep is partly lucky.
+
+## Position values
+
+The value of a position for a seat is its **expected final result** under stated play. Because results
+always sum to 1, this means the same thing in every game. In-game points are not used as value.
+
+```rust
+trait Evaluator<G: Game> { fn value(&self, view: &G::View) -> Vec<f64>; }  // one per seat
+```
+
+Bots improve in stages, each compared with the one before:
+
+1. **Tuned:** sweep the settings of handwritten strategies.
+2. **Search:** Monte Carlo tree search, needing only the rules. Hidden-information games will need
+   an extension, designed when the first such game is added.
+3. **Self-taught:** learn an `Evaluator` through self-play. Needs its own design later.
+
+## Farkle
+
+Two players, six dice. Every row is a setting; these are the defaults.
+
+| Rule | Default | Source |
+|---|---|---|
+| Singles | 1 = 100, 5 = 50 | `dice` |
+| Three of a kind | face x 100; three 1s = 1,000 | `dice` |
+| Four / five / six of a kind | 2x / 4x / 6x the three-of-a-kind score | `dice` |
+| Straight 1-6 | 1,500 | `dice` |
+| Three pairs | no bonus | `dice` |
+| Getting on the board | 1,000 in one turn | `dice` |
+| After getting on the board | may keep rolling in the same turn | **(call)**; `dice` forced a stop |
+| All six dice scored | may bank, or roll all six and keep the points | `dice` |
+| Winning | exactly 10,000 | `dice` |
+| Going over 10,000 | the turn ends at once and scores nothing | `dice`; ending at once is a **(call)** |
+| Stealing | not in the first version | **(call)**; unused in `dice` |
+
+A turn: roll; if nothing scores, the turn ends with no points. Otherwise the player keeps any non-empty
+set of dice in which every die scores, then banks or rolls the rest. Banking is illegal until the
+player is on the board or this turn reaches the entry score. Points add up only within the turn.
+
+Only the exact-10,000 finish is built first. "First past 10,000, then one last turn each" is a later setting.
+
+### Farkle strategies
+
+- **Random:** a baseline and a rules test.
+- **Threshold:** a stopping score for each number of dice left, plus which dice to keep: all scoring
+  dice, or as few as possible. "Aggression" is one number that scales the stopping scores, so it can be
+  swept from cautious to reckless.
+  - **(call)** Near the finish it always banks when that wins, and never keeps dice that take it past
+    10,000 if a smaller legal choice exists. Without this, results would mostly measure poor endgames.
+  - Step 2 sweeps aggression over one default set of stopping scores, chosen by the builder and recorded
+    with the results. Step 3 searches all the stopping scores and both keep rules for the best simple rule.
+- **Optimal:** reads the solver's table.
+
+### Solver
+
+Computes each player's best win probability from every position (own score, opponent score, turn
+points, dice to roll). Scores move in steps of 50, and being on the board is implied by a non-zero
+score, giving at most tens of millions of positions.
+
+Banking always raises a score, so score pairs can be solved from high to low. The one loop is both
+players repeatedly scoring nothing, which is solved by iterating within that pair.
+The solver is Farkle-specific and lives in `strategies`. It uses the same rules code and `outcomes` as simulation, so the two cannot drift apart.
+
+A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.
+
+## Second game
+
+**(call)** Connect Four. It has a board and no dice, so it exposes Farkle assumptions in the core. It is
+also small, and it is known that the first player wins with perfect play, which gives search a known target.
+Can't Stop is a good third game, since it combines dice with a board.
+
+## Testing
+
+- Scoring: a table of hand-checked rolls, plus every six-dice roll checked for consistency.
+- Every game: random play always reaches a legal end or the turn limit; probabilities in `outcomes` sum to 1;
+  `sample` matches `outcomes` statistically.
+- Same seed gives identical results on one thread and many.
+- Replaying a recording reproduces the final position.
+- Solver, all with fixed seeds:
+  - A scaled-down Farkle (low target, fewer dice) matches a separate, simple solver.
+  - Positions near 10,000 match hand calculations.
+  - No single different choice improves on the table's value at any position.
+  - The predicted win rate **for the first player** matches simulation. A seat-balanced rate would be 50% for
+    any strategy playing itself, so it would prove nothing.
+  - No tested strategy beats Optimal by more than noise.
+
+## Roadmap
+
+| Step | Builds | Done when |
+|---|---|---|
+| 1. Playable Farkle | Core, dice, Farkle rules, Random and Threshold, seeded runner | One command plays a repeatable game and prints it |
+| 2. First answer | Matchups, sweeps, parallel runs, recording, Python notebook | A chart shows win rate against aggression, with confidence intervals |
+| 3. Perfect play | Solver, Optimal, strategy cost | Every solver test passes, and the best simple rule has a known cost |
+| 4. Prove it's generic | Connect Four and a board component | It runs through the same runner and experiments; any core changes are written down |
+| 5. Bots that search | Tree search | It beats Random at both games, and its Farkle cost is measured |
+| 6. See it | Browser UI for replays and charts | Needs its own design |
+| 7. Self-taught bots | Learned evaluators | Needs its own design |
+
+Steps 1 to 3 are the first implementation plan. Steps 4 and 5 get a plan each.
+
+## Left to the builder
+
+Exact signatures, library choices, command-line syntax, file and column names, and solver memory layout.
+Rust is not installed on the owner's machine yet, so setup is part of step 1.
