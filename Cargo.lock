@@ -41,6 +41,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gf-components"
+version = "0.1.0"
+dependencies = [
+ "gf-core",
+ "rand",
+ "serde",
+]
+
+[[package]]
 name = "gf-core"
 version = "0.1.0"
 dependencies = [
