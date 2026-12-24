@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+publish = false
+
+[workspace.dependencies]
+
+# Pinned exactly: recorded seeds depend on the output of these two.
+rand = "=0.10.5"
+rand_chacha = "=0.10.1"
+
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
