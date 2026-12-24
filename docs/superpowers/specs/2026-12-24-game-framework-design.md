@@ -204,10 +204,11 @@ A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.
 also small, and it is known that the first player wins with perfect play, which gives search a known target.
 Can't Stop is a good later game, since it combines dice with a board.
 
-## Third game: a card game
+## Third game: Kuhn poker
 
-The owner asked for a card game after Connect Four. Which one is still open. **Proposed: Kuhn poker**, a
-two-player game with three cards, one card each and a single round of betting. Nothing here is built until the owner confirms it.
+Kuhn poker, chosen by the owner on 2026-12-24. Two players each put in one chip and are dealt one card from
+a jack, queen and king. The first player checks or bets one more chip. Facing a bet, a player calls or
+folds. After a check, the second player may check or bet. If nobody folds, the higher card wins the pot.
 
 - It is the first game with hidden information, so it tests that a view hides the other player's card.
 - It adds a deck to `components`, the first use of dealing without replacement.
@@ -240,7 +241,7 @@ two-player game with three cards, one card each and a single round of betting. N
 | 2. First answer | Matchups, sweeps, parallel runs, recording, Python notebook | A chart shows win rate against aggression, with confidence intervals |
 | 3. Perfect play | Solver, Optimal, strategy cost | Every solver test passes, and the best simple rule has a known cost |
 | 4. Prove it's generic | Connect Four and a board component | It runs through the same runner and experiments; any core changes are written down |
-| 5. A card game | The third game and a deck component | It runs through the same runner and experiments, no view reveals a hidden card, and for Kuhn poker the known best play gives the known value |
+| 5. A card game | Kuhn poker and a deck component | It runs through the same runner and experiments, no view reveals a hidden card, and the known best play gives the known value |
 | 6. Bots that search | Tree search | It beats Random at Farkle and Connect Four, and its Farkle cost is measured |
 | 7. See it | Browser UI for replays and charts | Needs its own design |
 | 8. Self-taught bots | Learned evaluators | Needs its own design |
