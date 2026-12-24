@@ -8,4 +8,9 @@ publish.workspace = true
 
 [dependencies]
 gf-components.workspace = true
+gf-core.workspace = true
 serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rand.workspace = true

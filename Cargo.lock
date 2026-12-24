@@ -64,7 +64,10 @@ name = "gf-games"
 version = "0.1.0"
 dependencies = [
  "gf-components",
+ "gf-core",
+ "rand",
  "serde",
+ "thiserror",
 ]
 
 [[package]]
