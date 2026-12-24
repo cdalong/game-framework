@@ -115,7 +115,7 @@ struct Log {
 }
 
 impl Observer<Draw> for Log {
-    fn on_event(&mut self, game: &Draw, event: &Event<'_, Draw>) {
+    fn on_event(&mut self, _: &Draw, event: &Event<'_, Draw>) {
         match event {
             Event::Start { seed } => self.lines.push(format!("start {seed:?}")),
             Event::Chance { outcome } => {
@@ -130,11 +130,11 @@ impl Observer<Draw> for Log {
                 self.lines
                     .push(format!("choice {seat} {before:?} {action:?}"));
                 self.steps.push(Step::Choice((*action).clone()));
-                let mut after = (*before).clone();
-                game.apply(&mut after, action);
-                self.last = Some(after);
             }
-            Event::End { report } => self.lines.push(format!("end {report:?}")),
+            Event::End { report, state } => {
+                self.lines.push(format!("end {report:?}"));
+                self.last = Some((*state).clone());
+            }
         }
     }
 }

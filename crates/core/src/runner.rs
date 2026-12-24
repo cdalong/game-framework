@@ -24,8 +24,10 @@ pub enum Event<'a, G: Game> {
         before: &'a G::State,
         action: &'a G::Action,
     },
+    /// `state` is the final position, so nothing has to be replayed to read it.
     End {
         report: &'a GameReport,
+        state: &'a G::State,
     },
 }
 
@@ -114,6 +116,12 @@ pub fn play<G: Game>(
         result,
         choices,
     };
-    observer.on_event(game, &Event::End { report: &report });
+    observer.on_event(
+        game,
+        &Event::End {
+            report: &report,
+            state: &state,
+        },
+    );
     Ok(report)
 }

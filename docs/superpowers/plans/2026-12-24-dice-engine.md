@@ -88,7 +88,7 @@ pub enum Event<'a, G: Game> {
     Start { seed: GameSeed },
     Chance { outcome: &'a G::Outcome },
     Choice { seat: Seat, before: &'a G::State, action: &'a G::Action },
-    End { report: &'a GameReport },
+    End { report: &'a GameReport, state: &'a G::State },
 }
 pub trait Observer<G: Game> { fn on_event(&mut self, game: &G, event: &Event<'_, G>); }   // implemented for ()
 pub enum RunError { IllegalAction { seed: GameSeed, seat: Seat, action: String }, SeatCount { expected: usize, got: usize } }
