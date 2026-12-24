@@ -411,4 +411,4 @@ Costs are exact, so there is no noise to allow for. From each start and for each
 
 ---
 
-Not in this plan: Connect Four, tree search, the UI and self-taught bots. The spec's `Evaluator` trait is added with tree search, which is its first user.
+Not in this plan: Connect Four, the card game, tree search, the UI and self-taught bots. The spec's `Evaluator` trait is added with tree search, which is its first user.

@@ -4,7 +4,7 @@ Status: approved 2026-12-24. Items marked **(call)** were proposed by Claude and
 
 ## Why
 
-Find out which strategies work in board and dice games by simulating them.
+Find out which strategies work in board, card and dice games by simulating them.
 The driving example: in Farkle, does rolling more aggressively help?
 
 An earlier Java project, `cdalong/dice`, answers this for one game. Its ideas are worth keeping:
@@ -14,7 +14,7 @@ safely run in parallel.
 
 ## Goals
 
-- One framework that runs different kinds of board and dice games.
+- One framework that runs different kinds of board, card and dice games.
 - Players with interchangeable, adjustable strategies that can be compared fairly.
 - Data collection that works for every game without the game knowing about it.
 - A generic way to value positions, so bots can eventually work out strategies themselves.
@@ -96,13 +96,14 @@ Rules that hold for every game:
   `outcomes` lists every possibility with its probability, for exact solving. It returns `None` when
   there are too many to list, such as a shuffled deck.
 - **Strategies receive a view, never the state.** In Farkle the view contains everything.
-- **Results are per seat and sum to 1.** A win is 1, a loss 0, and ties share.
+- **Results are per seat and sum to 1.** A win is 1, a loss 0, and ties share. A game played for stakes
+  scales its payoffs to fit, so that winning more still counts for more.
 - **Illegal choices are errors.** The runner stops that run and reports the seed; it never substitutes a move.
 - **Games have a limit on the number of choices**, set per experiment. **(call)** A game that hits it is
   unfinished and counts as half a win for each side in a two-player game (an equal share in general). The
   unfinished share is always shown beside the win rate, and a result with more than 1% unfinished is flagged.
 - **Search needs a state to play forward from.** Games that hide nothing also implement a small separate
-  trait that rebuilds the state from a view. It is added in step 5 and leaves `Game` unchanged.
+  trait that rebuilds the state from a view. It is added in step 6 and leaves `Game` unchanged.
 
 ## Randomness and replay
 
@@ -201,7 +202,20 @@ A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.
 
 **(call)** Connect Four. It has a board and no dice, so it exposes Farkle assumptions in the core. It is
 also small, and it is known that the first player wins with perfect play, which gives search a known target.
-Can't Stop is a good third game, since it combines dice with a board.
+Can't Stop is a good later game, since it combines dice with a board.
+
+## Third game: a card game
+
+The owner asked for a card game after Connect Four. Which one is still open. **Proposed: Kuhn poker**, a
+two-player game with three cards, one card each and a single round of betting. Nothing here is built until the owner confirms it.
+
+- It is the first game with hidden information, so it tests that a view hides the other player's card.
+- It adds a deck to `components`, the first use of dealing without replacement.
+- Its best play is known: the first player loses 1/18 of a chip per game on average. That gives a target to check against.
+- It is played for stakes. With a plain win or loss as the result, folding would never be right and
+  bluffing would mean nothing. The four-chip range from losing 2 to winning 2 is scaled to 0 to 1, so the known
+  value for the first player becomes 35/72, about 0.486.
+- It does not test a deck too large to list, because it has only six possible deals. A later game with a full deck would.
 
 ## Testing
 
@@ -226,11 +240,12 @@ Can't Stop is a good third game, since it combines dice with a board.
 | 2. First answer | Matchups, sweeps, parallel runs, recording, Python notebook | A chart shows win rate against aggression, with confidence intervals |
 | 3. Perfect play | Solver, Optimal, strategy cost | Every solver test passes, and the best simple rule has a known cost |
 | 4. Prove it's generic | Connect Four and a board component | It runs through the same runner and experiments; any core changes are written down |
-| 5. Bots that search | Tree search | It beats Random at both games, and its Farkle cost is measured |
-| 6. See it | Browser UI for replays and charts | Needs its own design |
-| 7. Self-taught bots | Learned evaluators | Needs its own design |
+| 5. A card game | The third game and a deck component | It runs through the same runner and experiments, no view reveals a hidden card, and for Kuhn poker the known best play gives the known value |
+| 6. Bots that search | Tree search | It beats Random at Farkle and Connect Four, and its Farkle cost is measured |
+| 7. See it | Browser UI for replays and charts | Needs its own design |
+| 8. Self-taught bots | Learned evaluators | Needs its own design |
 
-Steps 1 to 3 are the first implementation plan. Steps 4 and 5 get a plan each.
+Steps 1 to 3 are the first implementation plan. Steps 4 to 6 get a plan each.
 
 ## Left to the builder
 
