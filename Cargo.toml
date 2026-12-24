@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 gf-core = { path = "crates/core" }
+gf-components = { path = "crates/components" }
 
 # Pinned exactly: recorded seeds depend on the output of these two.
 rand = "=0.10.5"
