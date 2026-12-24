@@ -71,6 +71,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gf-strategies"
+version = "0.1.0"
+dependencies = [
+ "gf-components",
+ "gf-core",
+ "gf-games",
+ "rand",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
