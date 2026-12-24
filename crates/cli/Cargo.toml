@@ -1,0 +1,19 @@
+[package]
+name = "gf-cli"
+description = "The gf command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gf"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+gf-components.workspace = true
+gf-core.workspace = true
+gf-games.workspace = true
+gf-strategies.workspace = true
+thiserror.workspace = true
