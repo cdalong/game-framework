@@ -1,11 +1,8 @@
-//! Turns the strategy names typed on the command line into bots.
+//! Reads the strategies and settings typed on the command line.
 
 use std::str::FromStr;
 
-use gf_core::Strategy;
-use gf_games::dice_game::{DiceGame, DiceGameSettings};
-use gf_strategies::RandomBot;
-use gf_strategies::dice_game::{KeepRule, PolicyBot, Threshold};
+use gf_strategies::dice_game::{KeepRule, Threshold};
 use thiserror::Error;
 
 /// A strategy named on the command line.
@@ -13,6 +10,7 @@ use thiserror::Error;
 pub enum StrategySpec {
     Random,
     Threshold(Threshold),
+    Optimal,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -22,7 +20,8 @@ pub enum StrategySpec {
   threshold:<aggression>          a number, 0 or above; 1.0 is the default rule
   threshold:<aggression>:fewest   the same, keeping as few dice as possible
   rule:<six comma-separated scores>:<all|fewest>
-                                  scores to stop at with 1 to 6 dice left"
+                                  scores to stop at with 1 to 6 dice left
+  optimal                         perfect play"
 )]
 pub struct SpecError {
     text: String,
@@ -36,6 +35,7 @@ fn parse(text: &str) -> Option<StrategySpec> {
     let parts: Vec<&str> = text.split(':').collect();
     match parts[..] {
         ["random"] => Some(StrategySpec::Random),
+        ["optimal"] => Some(StrategySpec::Optimal),
         ["threshold", aggression] => threshold(aggression, KeepRule::All),
         ["threshold", aggression, "fewest"] => threshold(aggression, KeepRule::Fewest),
         ["rule", scores, "all"] => rule(scores, KeepRule::All),
@@ -62,6 +62,16 @@ fn rule(scores: &str, keep: KeepRule) -> Option<StrategySpec> {
         stop_at: scores?.try_into().ok()?,
         keep,
     }))
+}
+
+/// The name that `parse_strategy` reads back as this rule.
+pub fn rule_name(rule: &Threshold) -> String {
+    let scores = rule.stop_at.map(|score| score.to_string()).join(",");
+    let keep = match rule.keep {
+        KeepRule::All => "all",
+        KeepRule::Fewest => "fewest",
+    };
+    format!("rule:{scores}:{keep}")
 }
 
 /// Splits a comma-separated list of strategies. A rule has commas of its own, so a piece that
@@ -123,18 +133,6 @@ impl Grid {
     }
 }
 
-impl StrategySpec {
-    pub fn build(&self, settings: &DiceGameSettings) -> Box<dyn Strategy<DiceGame>> {
-        match self {
-            Self::Random => Box::new(RandomBot),
-            Self::Threshold(policy) => Box::new(PolicyBot {
-                policy: *policy,
-                settings: *settings,
-            }),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +146,7 @@ mod tests {
         };
         for (text, expected) in [
             ("random", StrategySpec::Random),
+            ("optimal", StrategySpec::Optimal),
             ("threshold:1", StrategySpec::Threshold(default)),
             ("threshold:1.0:fewest", StrategySpec::Threshold(fewest)),
             (
@@ -156,6 +155,22 @@ mod tests {
             ),
         ] {
             assert_eq!(parse_strategy(text), Ok(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn rule_names_read_back_as_the_same_rule() {
+        for keep in [KeepRule::All, KeepRule::Fewest] {
+            let rule = Threshold {
+                keep,
+                ..Threshold::default_rule()
+            };
+            let name = rule_name(&rule);
+            assert_eq!(
+                parse_strategy(&name),
+                Ok(StrategySpec::Threshold(rule)),
+                "{name}"
+            );
         }
     }
 

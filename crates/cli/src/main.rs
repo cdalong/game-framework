@@ -2,6 +2,7 @@
 
 mod experiment;
 mod spec;
+mod table;
 mod transcript;
 
 use std::error::Error;
@@ -10,10 +11,10 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use gf_core::{GameSeed, play};
-use gf_games::dice_game::{DiceGame, DiceGameSettings};
 
-use experiment::{MatchArgs, SweepArgs, match_dice, sweep_dice};
-use spec::{parse_strategy, split_players};
+use experiment::{BestRuleArgs, MatchArgs, SweepArgs, best_rule_dice, match_dice, sweep_dice};
+use spec::split_players;
+use table::{RuleArgs, Table};
 use transcript::Transcript;
 
 /// Ends games between bots too reckless to finish. Most games take fewer than 200 choices.
@@ -38,6 +39,8 @@ enum Command {
         /// The same seed always gives the same game.
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        #[command(flatten)]
+        rules: RuleArgs,
     },
     /// Play many games between strategies and record who wins.
     Match {
@@ -50,6 +53,12 @@ enum Command {
         game: GameName,
         #[command(flatten)]
         args: SweepArgs,
+    },
+    /// Find the simple rule that loses least to perfect play.
+    BestRule {
+        game: GameName,
+        #[command(flatten)]
+        args: BestRuleArgs,
     },
 }
 
@@ -65,7 +74,8 @@ fn main() -> ExitCode {
             game: GameName::Dice,
             players,
             seed,
-        } => play_dice(&players, seed),
+            rules,
+        } => play_dice(&players, seed, &rules),
         Command::Match {
             game: GameName::Dice,
             args,
@@ -74,6 +84,10 @@ fn main() -> ExitCode {
             game: GameName::Dice,
             args,
         } => sweep_dice(&args),
+        Command::BestRule {
+            game: GameName::Dice,
+            args,
+        } => best_rule_dice(&args),
     };
     match result.and_then(|text| print(&text)) {
         Ok(()) => ExitCode::SUCCESS,
@@ -85,16 +99,16 @@ fn main() -> ExitCode {
 }
 
 /// Plays one game and returns the text to print.
-fn play_dice(players: &str, seed: u64) -> Result<String, Box<dyn Error>> {
-    let game = DiceGame::new(DiceGameSettings::default())?;
+fn play_dice(players: &str, seed: u64, rules: &RuleArgs) -> Result<String, Box<dyn Error>> {
+    let table = Table::new(rules)?;
     let names = split_players(players);
     let mut bots = Vec::new();
     for name in &names {
-        bots.push(parse_strategy(name)?.build(game.settings()));
+        bots.push((table.entrant(name)?.make)());
     }
     let seed = GameSeed { run: seed, game: 0 };
-    let mut transcript = Transcript::new(&game, names);
-    play(&game, &mut bots, seed, MAX_CHOICES, &mut transcript)?;
+    let mut transcript = Transcript::new(&table.game, names);
+    play(&table.game, &mut bots, seed, MAX_CHOICES, &mut transcript)?;
     Ok(transcript.into_text())
 }
 
