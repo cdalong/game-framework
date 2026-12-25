@@ -1,0 +1,27 @@
+name: Merge approval
+
+# Holds every pull request until Cam approves it. The wait comes from the
+# "merge-approval" environment, which lists Cam as its required reviewer
+# (Settings > Environments). GitHub doesn't let people approve their own pull
+# requests, and these are opened under Cam's account, so a required review
+# can't do this job.
+
+on:
+  pull_request:
+
+permissions: {}
+
+# A new push needs a new approval, and cancels the request for the older version.
+concurrency:
+  group: merge-approval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  approval:
+    # The ruleset on main requires this check by name. Don't add an `if:` here:
+    # a skipped job counts as passed.
+    name: Cam approved
+    runs-on: ubuntu-latest
+    environment: merge-approval
+    steps:
+      - run: echo "Approved in the merge-approval environment."
