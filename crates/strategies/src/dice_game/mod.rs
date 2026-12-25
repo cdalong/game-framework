@@ -4,12 +4,14 @@ mod exact;
 mod groups;
 mod optimal;
 mod policy;
+mod search;
 mod solver;
 mod threshold;
 
 pub use exact::{cost, exact_win_rate};
 pub use optimal::Optimal;
 pub use policy::{DiceGamePolicy, PolicyBot};
+pub use search::{best_rule, improve_rule};
 pub use solver::{Solution, TurnTable, solve};
 pub use threshold::{KeepRule, Threshold};
 

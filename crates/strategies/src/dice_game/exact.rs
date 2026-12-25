@@ -118,10 +118,15 @@ pub fn exact_win_rate(s: &DiceGameSettings, a: &dyn DiceGamePolicy, b: &dyn Dice
 
 /// How far a policy falls short of an even match against perfect play.
 pub fn cost(solution: &Arc<Solution>, policy: &dyn DiceGamePolicy) -> f64 {
-    let perfect = solution
+    0.5 - win_rate(&Habits::of(solution.settings(), policy), prepare(solution))
+}
+
+/// Works out how perfect play's turns end, unless that is already done. Call it before taking
+/// costs in parallel: work that waits here while using up the threads it needs would never end.
+pub(super) fn prepare(solution: &Arc<Solution>) -> &Habits {
+    solution
         .habits
-        .get_or_init(|| Habits::of(solution.settings(), &Optimal(Arc::clone(solution))));
-    0.5 - win_rate(&Habits::of(solution.settings(), policy), perfect)
+        .get_or_init(|| Habits::of(solution.settings(), &Optimal(Arc::clone(solution))))
 }
 
 fn win_rate(a: &Habits, b: &Habits) -> f64 {
