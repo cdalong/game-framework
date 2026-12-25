@@ -171,11 +171,15 @@ Two players, six dice. Every row is a setting; these are the defaults.
 | All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
 | Winning | exactly 10,000 | `cdalong/dice` |
 | Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
+| Strict finish | off | rule described by the owner on 2026-12-25 |
 | Stealing | off | rules confirmed by the owner on 2026-12-25; unused in `cdalong/dice` |
 
 A turn: roll; if nothing scores, the turn ends with no points. Otherwise the player keeps any non-empty
 set of dice in which every die scores, then banks or rolls the rest. Banking is illegal until the
 player is on the board or this turn reaches the entry score. Points add up only within the turn.
+
+With a strict finish, a roll loses the turn if all its scoring dice together would take the player past 10,000.
+Otherwise they choose freely which to keep, as usual. It applies at any score, and in practice matters only near the end.
 
 With stealing on, a player who banks keeps the points, and the next player may take over the turn: they roll
 the dice left over, with the banked points counted in their own turn. If nothing scores they lose those

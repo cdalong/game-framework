@@ -26,9 +26,11 @@ This prints one line per roll and ends with the winner. The same seed always giv
 | `rule:<six scores>:<all\|fewest>:<six scores>` | The same, plus the points worth stealing with 1 to 6 dice |
 | `optimal` | Perfect play. It is worked out first, which takes about 10 seconds on four cores |
 
-House rules are options on every command: `--dice`, `--entry`, `--target`, `--straight` and `--stealing`. With
+House rules are options on every command: `--dice`, `--entry`, `--target`, `--straight`, `--stealing` and
+`--strict-finish`. With
 `--stealing`, a player on the board may carry on from the points and dice their opponent just banked.
-The opponent keeps their points either way.
+The opponent keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
+dice together would go past the target, even if keeping only some of them would have been safe.
 
 ## Compare strategies
 
@@ -61,6 +63,7 @@ Results go into a new folder, and existing results are never overwritten:
 Findings so far:
 
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).
+- [9,800 is the best score to stop on when a roll can score too much](docs/findings/stopping-short.md).
 - [Even the best simple rule loses about two games in three to perfect play](docs/findings/best-simple-rule.md).
 
 ## Charts
