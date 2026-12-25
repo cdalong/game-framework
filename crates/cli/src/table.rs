@@ -31,6 +31,9 @@ pub struct RuleArgs {
     /// Let a player on the board carry on from the points and dice their opponent just banked.
     #[arg(long)]
     stealing: bool,
+    /// Lose the turn on any roll whose scoring dice together would go past the target.
+    #[arg(long)]
+    strict_finish: bool,
 }
 
 /// A game with its rules settled, ready for players.
@@ -48,6 +51,7 @@ impl Table {
             target: rules.target,
             straight: rules.straight,
             stealing: rules.stealing,
+            strict_finish: rules.strict_finish,
         })?;
         Ok(Self {
             game,

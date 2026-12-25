@@ -84,12 +84,17 @@ impl Observer<DiceGame> for Transcript {
                 self.line("");
             }
             Event::Chance { outcome } => {
-                if keeps(game.settings(), outcome).is_empty() {
-                    let lost = self.state.turn_points;
-                    let opening = self.opening(outcome);
-                    self.line(&format!("{opening} | nothing scores, loses {lost}"));
-                }
+                let opening = self.opening(outcome);
+                let lost = self.state.turn_points;
                 game.resolve(&mut self.state, outcome);
+                if self.state.roll.is_none() {
+                    let why = if keeps(game.settings(), outcome).is_empty() {
+                        "nothing scores"
+                    } else {
+                        "scores too much"
+                    };
+                    self.line(&format!("{opening} | {why}, loses {lost}"));
+                }
             }
             Event::Choice {
                 seat,

@@ -58,6 +58,20 @@ fn what_players_do_with_leftover_dice_is_shown() {
 }
 
 #[test]
+fn a_roll_that_scores_too_much_is_explained() {
+    // The target is so low that rolls often go past it.
+    let args = |extra| {
+        let mut args = vec!["play", "dice", "--players", "random,random"];
+        args.extend(["--entry", "50", "--target", "200"]);
+        args.extend(extra);
+        text(&gf(&args).stdout)
+    };
+    let strict = args(vec!["--strict-finish"]);
+    assert!(strict.contains("| scores too much, loses "), "{strict}");
+    assert!(!args(vec![]).contains("scores too much"));
+}
+
+#[test]
 fn a_rule_can_hold_commas() {
     let rule = "rule:300,250,400,1000,2000,10000:all";
     let spelled_out = play(&format!("{rule},random"), "42");

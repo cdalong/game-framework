@@ -201,7 +201,8 @@ impl Game for DiceGame {
     }
 
     fn resolve(&self, s: &mut DiceGameState, o: &DiceCounts) {
-        if keeps(&self.settings, o).is_empty() {
+        let needed = self.settings.target - s.scores[s.current] - s.turn_points;
+        if self.settings.loses_turn(&keeps(&self.settings, o), needed) {
             self.pass_turn(s);
         } else {
             s.roll = Some(*o);

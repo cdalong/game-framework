@@ -1,5 +1,7 @@
 //! Bots for Dice.
 
+use gf_games::dice_game::POINT_STEP;
+
 mod exact;
 mod groups;
 mod optimal;
@@ -18,5 +20,9 @@ pub use threshold::{KeepRule, Threshold};
 
 /// Points counted in steps of 50, which every score is a multiple of.
 fn steps(points: u32) -> usize {
-    (points / gf_games::dice_game::POINT_STEP) as usize
+    (points / POINT_STEP) as usize
+}
+
+fn points(steps: usize) -> u32 {
+    steps as u32 * POINT_STEP
 }

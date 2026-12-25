@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use gf_games::dice_game::{DiceGameSettings, POINT_STEP, Then};
+use gf_games::dice_game::{DiceGameSettings, Then};
 use rayon::prelude::*;
 
 use super::groups::{Group, groups};
-use super::{DiceGamePolicy, Optimal, Solution, stealing, steps};
+use super::{DiceGamePolicy, Optimal, Solution, points, stealing, steps};
 
 /// How a policy's turn can end, from one pair of scores.
 struct TurnEnds {
@@ -61,7 +61,6 @@ fn turn_ends(
     me: usize,
     opponent: usize,
 ) -> TurnEnds {
-    let points = |steps: usize| steps as u32 * POINT_STEP;
     let most = steps(settings.target) - me;
     let mut reached = vec![[0.0; 6]; most + 1];
     reached[0][usize::from(settings.dice) - 1] = 1.0;
@@ -78,7 +77,7 @@ fn turn_ends(
             }
             for group in groups {
                 let chance = here * group.probability;
-                if group.keeps.is_empty() {
+                if settings.loses_turn(&group.keeps, points(most - turn)) {
                     ends.nothing += chance;
                     continue;
                 }

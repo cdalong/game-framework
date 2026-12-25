@@ -4,12 +4,12 @@
 //! backwards from every stage it could be taken over at. That is far slower than following it
 //! forwards from the start, which is enough when nobody can steal.
 
-use gf_games::dice_game::{DiceGameSettings, Offer, POINT_STEP, Then};
+use gf_games::dice_game::{DiceGameSettings, Offer, Then};
 use rayon::prelude::*;
 
 use super::groups::{Group, groups};
 use super::solver::offered;
-use super::{DiceGamePolicy, steps};
+use super::{DiceGamePolicy, points, steps};
 
 /// What a policy does with each roll at one stage of a turn.
 struct Stage {
@@ -112,7 +112,8 @@ impl<'a> Player<'a> {
     ) {
         let most = steps(self.settings.target) - me;
         for group in groups {
-            let next = (!group.keeps.is_empty()).then(|| {
+            let lost = self.settings.loses_turn(&group.keeps, points(most - turn));
+            let next = (!lost).then(|| {
                 let (index, then) = self.policy.decide(
                     self.settings,
                     points(me),
@@ -241,8 +242,4 @@ fn settle(a: Line, b: Line) -> (f64, f64) {
     }
     let a_wins = (a.fixed + a.nothing * (1.0 - b.fixed - b.nothing)) / (1.0 - repeat);
     (a_wins, b.fixed + b.nothing * (1.0 - a_wins))
-}
-
-fn points(steps: usize) -> u32 {
-    steps as u32 * POINT_STEP
 }

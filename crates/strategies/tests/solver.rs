@@ -128,6 +128,16 @@ fn agrees_with_simple_solver(dice: u8, entry: u32, target: u32, stealing: bool) 
         stealing,
         ..DiceGameSettings::default()
     };
+    for strict_finish in [false, true] {
+        settings_agree_with_simple_solver(DiceGameSettings {
+            strict_finish,
+            ..settings
+        });
+    }
+}
+
+fn settings_agree_with_simple_solver(settings: DiceGameSettings) {
+    let DiceGameSettings { dice, stealing, .. } = settings;
     let solution = solve(&settings).unwrap();
     let simple = solve_simply(&DiceGame::new(settings).unwrap());
     let mut compared = 0;
@@ -491,6 +501,46 @@ fn exact_rates_with_stealing_match_simulation() {
         rates.push(exact);
     }
     assert!(rates[0] > rates[1], "stealing should pay: {rates:?}");
+}
+
+/// A shorter game where a roll that scores too much near the target loses the turn.
+fn short_strict_game(stealing: bool) -> DiceGameSettings {
+    DiceGameSettings {
+        target: 2_000,
+        strict_finish: true,
+        stealing,
+        ..DiceGameSettings::default()
+    }
+}
+
+#[test]
+fn exact_rates_with_a_strict_finish_match_simulation() {
+    for (run, stealing) in [(31, false), (33, true)] {
+        let settings = short_strict_game(stealing);
+        let solution = Arc::new(solve(&settings).unwrap());
+        let optimal = Optimal(Arc::clone(&solution));
+        let rule = threshold(1.0, KeepRule::All);
+        let exact = 0.5 - cost(&solution, &rule);
+        let going_first = simulated_rate(settings, 100_000, run, rule, optimal.clone());
+        let going_second = 1.0 - simulated_rate(settings, 100_000, run + 1, optimal.clone(), rule);
+        within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
+        let even = exact_win_rate(&settings, &optimal, &optimal);
+        assert!((even - 0.5).abs() < 1e-9, "{even}");
+    }
+}
+
+#[test]
+fn default_game_with_a_strict_finish() {
+    // At 9,950 each, winning takes one 5 among six dice, and the other five from 2, 3, 4 and 6 with no three alike.
+    let p = 6.0 * 600.0 / 46_656.0;
+    let solution = solve(&DiceGameSettings {
+        strict_finish: true,
+        ..DiceGameSettings::default()
+    });
+    let solution = solution.unwrap();
+    let value = solution.start_value(9_950, 9_950);
+    assert!((value - 1.0 / (2.0 - p)).abs() < 1e-9, "{value}");
+    check_every_choice(&solution);
 }
 
 #[test]

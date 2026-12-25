@@ -5,7 +5,7 @@ use rayon::prelude::*;
 
 use super::exact::Habits;
 use super::groups::{Group, groups};
-use super::steps;
+use super::{points, steps};
 
 /// A value that moves less than this in a round has settled.
 const SETTLED: f64 = 1e-13;
@@ -202,7 +202,11 @@ impl TurnTable {
             for (dice, groups) in groups.iter().enumerate() {
                 let mut value = 0.0;
                 for group in groups {
-                    let mut best = if group.keeps.is_empty() { nothing } else { 0.0 };
+                    if settings.loses_turn(&group.keeps, points(totals - 1 - turn)) {
+                        value += group.probability * nothing;
+                        continue;
+                    }
+                    let mut best = 0.0;
                     for keep in &group.keeps {
                         let turn = turn + steps(keep.points);
                         best = f64::max(best, ready[turn][usize::from(keep.next_dice) - 1]);

@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::Keep;
+
 /// The house rules in play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiceGameSettings {
@@ -15,6 +17,9 @@ pub struct DiceGameSettings {
     /// Whether a player on the board may carry on from what their opponent just banked, starting
     /// with the same points and the dice that were left.
     pub stealing: bool,
+    /// Whether every scoring die in a roll has to fit under the target. If together they would go
+    /// past it, the roll loses the turn, even if keeping only some of them would have been safe.
+    pub strict_finish: bool,
 }
 
 impl Default for DiceGameSettings {
@@ -25,6 +30,7 @@ impl Default for DiceGameSettings {
             target: 10_000,
             straight: 1_500,
             stealing: false,
+            strict_finish: false,
         }
     }
 }
@@ -46,6 +52,15 @@ pub enum SettingsError {
 }
 
 impl DiceGameSettings {
+    /// Whether a roll offering `keeps` loses the turn, for a player who needs `needed` more points
+    /// to win.
+    pub fn loses_turn(&self, keeps: &[Keep], needed: u32) -> bool {
+        // The keep with the most points, listed last, is the one that takes every scoring die.
+        keeps
+            .last()
+            .is_none_or(|all| self.strict_finish && all.points > needed)
+    }
+
     pub(super) fn check(&self) -> Result<(), SettingsError> {
         if !(1..=6).contains(&self.dice) {
             return Err(SettingsError::Dice(self.dice));
