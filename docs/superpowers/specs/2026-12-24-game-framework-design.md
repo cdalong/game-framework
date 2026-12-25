@@ -171,7 +171,7 @@ Two players, six dice. Every row is a setting; these are the defaults.
 | All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
 | Winning | exactly 10,000 | `cdalong/dice` |
 | Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
-| Stealing | off | chosen by the owner on 2026-12-25; unused in `cdalong/dice` |
+| Stealing | off | rules confirmed by the owner on 2026-12-25; unused in `cdalong/dice` |
 
 A turn: roll; if nothing scores, the turn ends with no points. Otherwise the player keeps any non-empty
 set of dice in which every die scores, then banks or rolls the rest. Banking is illegal until the
@@ -182,9 +182,9 @@ the dice left over, with the banked points counted in their own turn. If nothing
 points and the banker still has them. Otherwise they start fresh with six dice.
 
 - Only a player who is already on the board may steal.
-- **(call)** If every die had scored, all six are offered.
-- **(call)** Nothing is offered when the points would already take the player to 10,000 or past it.
-- **(call)** A turn that began with a steal can itself be stolen.
+- If every die had scored, all six are offered.
+- Nothing is offered when the points would already take the player to 10,000 or past it.
+- A turn that began with a steal can itself be stolen.
 
 Only the exact-10,000 finish is built first. "First past 10,000, then one last turn each" is a later setting.
 
