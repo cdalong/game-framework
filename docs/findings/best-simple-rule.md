@@ -70,6 +70,17 @@ Simple rules lose a little more here, and they don't aim for a good score to fin
 best one](stopping-short.md). Between two perfect players, the first wins 52.3%. In 200,000 simulated games
 each, the best rule won 32.9% (32.7% to 33.1%) and the default 32.8% (32.5% to 33.0%).
 
+### Together with stealing
+
+| Rule | Stop at, with 1 to 6 dice left | Steal from, with 1 to 6 dice | Cost | Win rate |
+|---|---|---|---|---|
+| Best found | 300, 300, 500, 4,050, 7,100, 7,550 | 1,150, 650, 450, 400, 250, 50 | 15.79% | 34.21% |
+| Default | 300, 250, 400, 1,000, 2,000, 10,000 | 1,000, 750, 550, 400, 250, 50 | 16.43% | 33.57% |
+
+The advice is the same as for stealing alone: almost never bank with four or more dice left. Between two perfect
+players, the first wins 52.7%. In 200,000 simulated games each, the best rule won 34.1% (33.9% to 34.3%) and the
+default 33.6% (33.4% to 33.8%).
+
 ## What this doesn't show
 
 - The search changes one score at a time, so a better mix of scores could exist. Without stealing, three
@@ -83,6 +94,7 @@ each, the best rule won 32.9% (32.7% to 33.1%) and the default 32.8% (32.5% to 3
 cargo run --release -- best-rule dice --games 200000 --seed 1 --out results/best-rule
 cargo run --release -- best-rule dice --stealing --games 200000 --seed 1 --out results/best-rule-stealing
 cargo run --release -- best-rule dice --strict-finish --games 200000 --seed 1 --out results/best-rule-strict
+cargo run --release -- best-rule dice --strict-finish --stealing --games 200000 --seed 1 --out results/best-rule-strict-stealing
 ```
 
-On four cores each takes a few minutes, except about 40 with `--stealing`. They always give the same numbers.
+On four cores each takes a few minutes, except 40 to 60 with `--stealing`. They always give the same numbers.

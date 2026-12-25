@@ -268,6 +268,9 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 | 9. Camel Up | A later game for more than two players | Needs its own plan |
 | 10. Hosted app | Much later: an online app, with a database at that point | Needs its own design. Until then results stay in files |
 
+Not placed yet: Dice for up to eight players, requested by the owner on 2026-12-25. The question behind it is how much
+seat order matters as players are added. Perfect play is solved for two players only, so it would use simple rules.
+
 Steps 1 to 3 are the first implementation plan. Steps 4 to 6 get a plan each.
 
 ## Left to the builder
