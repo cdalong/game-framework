@@ -155,7 +155,21 @@ fn mistakes_are_caught_before_a_folder_is_made() {
     let parent = tempfile::tempdir().unwrap();
     let out = parent.path().join("new");
     for (args, expected) in [
-        ("match dice --players random", "needs 2 players, but got 1"),
+        (
+            "match dice --players random",
+            "players must be between 2 and 8, not 1",
+        ),
+        (
+            "match dice --players random,random,optimal",
+            "only worked out for two players",
+        ),
+        (
+            "seats dice --strategy optimal",
+            "only worked out for two players",
+        ),
+        ("seats dice --strategy nope", "Valid forms"),
+        ("seats dice --max-players 9", "--max-players"),
+        ("seats dice --max-players 1", "--max-players"),
         ("match dice --players random,treshold:1", "Valid forms"),
         ("match dice --players random,random --games 0", "--games"),
         (

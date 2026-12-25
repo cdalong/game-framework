@@ -106,9 +106,12 @@ impl Observer<DiceGame> for Transcript {
                 game.apply(&mut self.state, action);
             }
             Event::End { report, state } => {
-                let [first, second] = state.scores;
                 self.line("");
-                self.line(&format!("Final score: P1 {first}, P2 {second}"));
+                let scores = state.scores.iter().enumerate();
+                let scores: Vec<_> = scores
+                    .map(|(seat, score)| format!("P{} {score}", seat + 1))
+                    .collect();
+                self.line(&format!("Final score: {}", scores.join(", ")));
                 let winner = report
                     .result
                     .as_ref()

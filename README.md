@@ -24,12 +24,14 @@ This prints one line per roll and ends with the winner. The same seed always giv
 | `threshold:<aggression>:fewest` | The same, but sets aside as few dice as possible before rolling again |
 | `rule:<six scores>:<all\|fewest>` | Your own scores to stop at, with 1 to 6 dice left. `rule:300,250,400,1000,2000,10000:all` is the default rule |
 | `rule:<six scores>:<all\|fewest>:<six scores>` | The same, plus the points worth stealing with 1 to 6 dice |
-| `optimal` | Perfect play. It is worked out first, which takes about 10 seconds on four cores |
+| `optimal` | Perfect play between two players. It is worked out first, which takes about 10 seconds on four cores |
+
+Two to eight can play: name one strategy per seat, in the order they take their turns.
 
 House rules are options on every command: `--dice`, `--entry`, `--target`, `--straight`, `--stealing` and
 `--strict-finish`. With
-`--stealing`, a player on the board may carry on from the points and dice their opponent just banked.
-The opponent keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
+`--stealing`, a player on the board may carry on from the points and dice the player before them just
+banked. That player keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
 dice together would go past the target, even if keeping only some of them would have been safe.
 
 ## Compare strategies
@@ -39,8 +41,9 @@ cargo run --release -- match dice --players threshold:1.0,random --games 10000 -
 cargo run --release -- sweep dice --aggression 0:3:0.25 --baseline threshold:1.0 --games 100000 --out results/aggression
 ```
 
-`match` plays many games between two strategies. `sweep` tries a range of aggression settings against a
-baseline, then tests the best few again on fresh seeds. Both print win rates with 95% confidence intervals.
+`match` plays many games between two to eight strategies. `sweep` tries a range of aggression settings
+against a baseline in two-player games, then tests the best few again on fresh seeds. Both print win
+rates with 95% confidence intervals.
 
 ```sh
 cargo run --release -- best-rule dice --games 200000 --out results/best-rule
@@ -48,6 +51,13 @@ cargo run --release -- best-rule dice --games 200000 --out results/best-rule
 
 `best-rule` looks for the stopping scores that lose least to perfect play. It works out win rates exactly,
 then checks the winner by simulation. This takes a few minutes, or 40 to 60 minutes with `--stealing`.
+
+```sh
+cargo run --release -- seats dice --games 1000000 --out results/seats
+```
+
+`seats` measures how much the order of play matters. Everyone plays the same strategy, at every table
+from two players to eight, and it prints the win rate of each seat.
 
 Results go into a new folder, and existing results are never overwritten:
 
@@ -57,23 +67,25 @@ Results go into a new folder, and existing results are never overwritten:
 | `rates.parquet` | A win rate for each strategy in each match |
 | `summary.parquet` | The result of every game, one row per seat |
 | `rules.json` | The rules that `best-rule` found, and what each costs |
+| `seats.json` | The win rate of every seat at every table, from `seats` |
 | `decisions.parquet` | Every choice made, with `match --decisions` |
 | `replays/` | Whole games step by step, with `match --replays <number>` |
 
 Findings so far:
 
+- [Rolling first matters more as players are added](docs/findings/seat-order.md).
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).
 - [9,800 is the best score to stop on when a roll can score too much](docs/findings/stopping-short.md).
 - [Even the best simple rule loses about two games in three to perfect play](docs/findings/best-simple-rule.md).
 
 ## Charts
 
-Charts are drawn in Python, which needs [uv](https://docs.astral.sh/uv/). After running the sweeps
-listed in the notebook:
+Charts are drawn in Python, which needs [uv](https://docs.astral.sh/uv/). After making the results
+listed in a notebook:
 
 ```sh
 cd analysis
-uv run jupyter lab aggression.ipynb
+uv run jupyter lab
 ```
 
 ## Layout

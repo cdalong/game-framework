@@ -12,7 +12,10 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use gf_core::{GameSeed, play};
 
-use experiment::{BestRuleArgs, MatchArgs, SweepArgs, best_rule_dice, match_dice, sweep_dice};
+use experiment::{
+    BestRuleArgs, MatchArgs, SeatsArgs, SweepArgs, best_rule_dice, match_dice, seats_dice,
+    sweep_dice,
+};
 use spec::split_players;
 use table::{RuleArgs, Table};
 use transcript::Transcript;
@@ -54,6 +57,12 @@ enum Command {
         #[command(flatten)]
         args: SweepArgs,
     },
+    /// Measure how much the order of play matters, at every size of table.
+    Seats {
+        game: GameName,
+        #[command(flatten)]
+        args: SeatsArgs,
+    },
     /// Find the simple rule that loses least to perfect play.
     BestRule {
         game: GameName,
@@ -84,6 +93,10 @@ fn main() -> ExitCode {
             game: GameName::Dice,
             args,
         } => sweep_dice(&args),
+        Command::Seats {
+            game: GameName::Dice,
+            args,
+        } => seats_dice(&args),
         Command::BestRule {
             game: GameName::Dice,
             args,
@@ -100,8 +113,8 @@ fn main() -> ExitCode {
 
 /// Plays one game and returns the text to print.
 fn play_dice(players: &str, seed: u64, rules: &RuleArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(rules)?;
     let names = split_players(players);
+    let table = Table::new(rules, names.len())?;
     let mut bots = Vec::new();
     for name in &names {
         bots.push((table.entrant(name)?.make)());

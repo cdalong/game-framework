@@ -45,6 +45,8 @@ pub struct MatchResult {
     pub rows: Vec<GameRow>,
     /// One per entrant, in the order they were given.
     pub rates: Vec<WinRate>,
+    /// One per seat, whoever sat there.
+    pub seat_rates: Vec<WinRate>,
 }
 
 /// Plays a match with one entrant per seat. The result doesn't depend on how many threads run it.
@@ -109,34 +111,48 @@ pub(crate) fn play_games<G: Game, O: Observer<G> + Send>(
 
 impl MatchResult {
     pub(crate) fn new(rows: Vec<GameRow>, entrants: usize) -> Self {
-        let games = rows.len() as u64;
-        let mut totals = vec![0.0; entrants];
-        let mut unfinished = 0;
-        for row in &rows {
-            match &row.report.result {
-                Some(result) => {
-                    for (entrant, value) in row.seats.iter().zip(result) {
-                        totals[*entrant] += value;
-                    }
-                }
-                None => unfinished += 1,
-            }
+        let rates = win_rates(&rows, entrants, |row, seat| row.seats[seat]);
+        let seat_rates = win_rates(&rows, entrants, |_, seat| seat);
+        Self {
+            rows,
+            rates,
+            seat_rates,
         }
-        let shared = f64::from(unfinished) / entrants as f64;
-        let rates = totals
-            .iter()
-            .map(|total| {
-                let mean = (total + shared) / games as f64;
-                let (low, high) = wilson(mean, games);
-                WinRate {
-                    mean,
-                    low,
-                    high,
-                    games,
-                    unfinished: f64::from(unfinished) / games as f64,
-                }
-            })
-            .collect();
-        Self { rows, rates }
     }
+}
+
+/// Averages the results of `count` groups. `group` says which one a seat in a game belongs to.
+fn win_rates(
+    rows: &[GameRow],
+    count: usize,
+    group: impl Fn(&GameRow, usize) -> usize,
+) -> Vec<WinRate> {
+    let games = rows.len() as u64;
+    let mut totals = vec![0.0; count];
+    let mut unfinished = 0;
+    for row in rows {
+        match &row.report.result {
+            Some(result) => {
+                for (seat, value) in result.iter().enumerate() {
+                    totals[group(row, seat)] += value;
+                }
+            }
+            None => unfinished += 1,
+        }
+    }
+    let shared = f64::from(unfinished) / count as f64;
+    totals
+        .iter()
+        .map(|total| {
+            let mean = (total + shared) / games as f64;
+            let (low, high) = wilson(mean, games);
+            WinRate {
+                mean,
+                low,
+                high,
+                games,
+                unfinished: f64::from(unfinished) / games as f64,
+            }
+        })
+        .collect()
 }

@@ -34,7 +34,7 @@ mod tests {
         assert_eq!(legal.len(), 3);
         let view = DiceGameView {
             me: 0,
-            opponent: 0,
+            opponents: vec![0],
             turn_points: 0,
             roll,
             offer: None,

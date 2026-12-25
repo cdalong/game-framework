@@ -6,14 +6,16 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 use clap::Args;
-use gf_core::{Game, RunError};
 use gf_experiments::{Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
-use gf_games::dice_game::DiceGame;
+use gf_games::dice_game::{DiceGame, PLAYERS};
 use gf_strategies::dice_game::{KeepRule, Threshold, cost, improve_rule};
 
 use crate::MAX_CHOICES;
 use crate::spec::{Grid, rule_name, split_players};
 use crate::table::{RuleArgs, Table};
+
+/// The largest table, as typed on the command line.
+const MOST_PLAYERS: u8 = *PLAYERS.end() as u8;
 
 /// Options shared by every command that plays many games.
 #[derive(Args)]
@@ -62,6 +64,18 @@ pub struct SweepArgs {
 }
 
 #[derive(Args)]
+pub struct SeatsArgs {
+    /// The strategy that everyone plays.
+    #[arg(long, default_value = "threshold:1.0")]
+    strategy: String,
+    /// The largest table to try. Every size from two players up to this is played.
+    #[arg(long, default_value_t = MOST_PLAYERS, value_parser = clap::value_parser!(u8).range(2..=i64::from(MOST_PLAYERS)))]
+    max_players: u8,
+    #[command(flatten)]
+    bulk: BulkArgs,
+}
+
+#[derive(Args)]
 pub struct BestRuleArgs {
     #[command(flatten)]
     bulk: BulkArgs,
@@ -69,18 +83,13 @@ pub struct BestRuleArgs {
 
 /// Plays one match and returns the text to print.
 pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(&args.bulk.rules)?;
-    let game = &table.game;
     let names = split_players(&args.players);
+    let table = Table::new(&args.bulk.rules, names.len())?;
+    let game = &table.game;
     let entrants: Vec<_> = names
         .iter()
         .map(|name| table.entrant(name))
         .collect::<Result<_, _>>()?;
-    // Checked here as well as by the engine, so that a slip doesn't leave a folder behind.
-    if entrants.len() != game.seats() {
-        let (expected, got) = (game.seats(), entrants.len());
-        return Err(RunError::SeatCount { expected, got }.into());
-    }
 
     let mut folder = args.bulk.start(game)?;
     let options = RecordOptions {
@@ -99,7 +108,7 @@ pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
 
 /// Runs a sweep and returns the text to print.
 pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(&args.bulk.rules)?;
+    let table = Table::new(&args.bulk.rules, 2)?;
     let game = &table.game;
     let baseline = table.entrant(&args.baseline)?;
     let settings: Vec<_> = args
@@ -135,6 +144,50 @@ pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
     Ok(text)
 }
 
+/// Gives everyone the same strategy, so that only the order of play sets them apart, and returns
+/// the text to print.
+pub fn seats_dice(args: &SeatsArgs) -> Result<String, Box<dyn Error>> {
+    let sizes = *PLAYERS.start()..=usize::from(args.max_players);
+    let mut tables = Vec::new();
+    // The largest first, so that a strategy that only suits two is refused before any long work.
+    for players in sizes.rev() {
+        let table = Table::new(&args.bulk.rules, players)?;
+        let entrants = vec![table.entrant(&args.strategy)?; players];
+        tables.push((table, entrants));
+    }
+    tables.reverse();
+
+    let mut folder = args.bulk.start(&tables[0].0.game)?;
+    let config = args.bulk.config();
+    let options = RecordOptions::default();
+    let mut text = format!("Everyone plays {}\n", args.strategy);
+    let mut saved = Vec::new();
+    for (table, entrants) in &tables {
+        let result = folder.write_match("seats", &table.game, entrants, &config, &options)?;
+        let players = entrants.len();
+        let share = 100.0 / players as f64;
+        writeln!(
+            text,
+            "\n{players} players, {share:.1}% each if seats made no difference"
+        )?;
+        for (seat, rate) in (1..).zip(&result.seat_rates) {
+            writeln!(text, "{}", describe(&format!("P{seat}"), rate))?;
+            saved.push(serde_json::json!({
+                "players": players,
+                "seat": seat,
+                "mean": rate.mean,
+                "low": rate.low,
+                "high": rate.high,
+                "games": rate.games,
+                "unfinished": rate.unfinished,
+            }));
+        }
+    }
+    folder.save("seats.json", &saved)?;
+    folder.finish()?;
+    Ok(text)
+}
+
 /// The aggression and the way of keeping dice that each search starts from.
 const STARTS: [(f64, KeepRule); 6] = [
     (0.5, KeepRule::All),
@@ -149,7 +202,7 @@ const STARTS_WITH_STEALING: [(f64, KeepRule); 1] = [(1.0, KeepRule::All)];
 
 /// Searches for the best simple rule, checks it by simulation, and returns the text to print.
 pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(&args.bulk.rules)?;
+    let table = Table::new(&args.bulk.rules, 2)?;
     let mut folder = args.bulk.start(&table.game)?;
     let solution = table.solution();
     let mut text = String::new();

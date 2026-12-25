@@ -12,7 +12,7 @@ fn dice_game() -> DiceGame {
 /// The first player's turn, waiting for a roll.
 fn waiting(score: u32, turn_points: u32, dice: u8) -> DiceGameState {
     DiceGameState {
-        scores: [score, 3_000],
+        scores: vec![score, 3_000],
         current: 0,
         turn_points,
         dice,
@@ -131,7 +131,7 @@ fn bust_loses_turn_points() {
     assert_eq!(
         state,
         DiceGameState {
-            scores: [2_000, 3_000],
+            scores: vec![2_000, 3_000],
             current: 1,
             turn_points: 0,
             dice: 6,
@@ -146,7 +146,7 @@ fn each_seat_sees_its_own_score_as_me() {
     let game = dice_game();
     let state = rolled(&game, waiting(2_000, 700, 1), &[5]);
     let view = game.view(&state, 1);
-    assert_eq!((view.me, view.opponent), (3_000, 2_000));
+    assert_eq!((view.me, view.opponents), (3_000, vec![2_000]));
     assert_eq!(view.turn_points, 700);
     assert_eq!(view.roll, DiceCounts::from_faces(&[5]));
 }

@@ -1,19 +1,33 @@
+use std::ops::RangeInclusive;
+
 use gf_components::dice::{self, DiceCounts};
 use gf_core::{Game, GameRng, Seat, Turn};
 use serde::{Deserialize, Serialize};
 
 use super::{DiceGameSettings, Keep, SettingsError, keeps};
 
-/// The rules of two-player Dice, won by reaching the target exactly.
+/// How many can play.
+pub const PLAYERS: RangeInclusive<usize> = 2..=8;
+
+/// The rules of Dice, won by the first player to reach the target exactly.
 #[derive(Clone, Debug)]
 pub struct DiceGame {
     settings: DiceGameSettings,
+    players: usize,
 }
 
 impl DiceGame {
+    /// A game for two players.
     pub fn new(settings: DiceGameSettings) -> Result<Self, SettingsError> {
+        Self::for_players(settings, 2)
+    }
+
+    pub fn for_players(settings: DiceGameSettings, players: usize) -> Result<Self, SettingsError> {
         settings.check()?;
-        Ok(Self { settings })
+        if !PLAYERS.contains(&players) {
+            return Err(SettingsError::Players { got: players });
+        }
+        Ok(Self { settings, players })
     }
 
     pub fn settings(&self) -> &DiceGameSettings {
@@ -21,7 +35,7 @@ impl DiceGame {
     }
 
     fn pass_turn(&self, s: &mut DiceGameState) {
-        s.current = 1 - s.current;
+        s.current = (s.current + 1) % self.players;
         s.turn_points = 0;
         s.dice = self.settings.dice;
         s.roll = None;
@@ -79,7 +93,8 @@ impl DiceGameAction {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiceGameState {
-    pub scores: [u32; 2],
+    /// One per seat.
+    pub scores: Vec<u32>,
     pub current: Seat,
     /// Points set aside this turn and not yet banked.
     pub turn_points: u32,
@@ -91,7 +106,7 @@ pub struct DiceGameState {
     pub offer: Option<Offer>,
 }
 
-/// The points an opponent just banked and the dice they had left.
+/// The points the player before just banked and the dice they had left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Offer {
     pub points: u32,
@@ -102,11 +117,18 @@ pub struct Offer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiceGameView {
     pub me: u32,
-    pub opponent: u32,
+    /// Everyone else's score, starting with the player who goes next.
+    pub opponents: Vec<u32>,
     pub turn_points: u32,
     pub roll: DiceCounts,
     /// Set when the choice is whether to steal, and then there is no roll.
     pub offer: Option<Offer>,
+}
+
+/// The scores of everyone but `seat`, in the order they play after it.
+fn opponents(s: &DiceGameState, seat: Seat) -> impl Iterator<Item = u32> {
+    let (before, after) = (&s.scores[..seat], &s.scores[seat + 1..]);
+    after.iter().chain(before).copied()
 }
 
 impl Game for DiceGame {
@@ -116,12 +138,12 @@ impl Game for DiceGame {
     type View = DiceGameView;
 
     fn seats(&self) -> usize {
-        2
+        self.players
     }
 
     fn start(&self) -> DiceGameState {
         DiceGameState {
-            scores: [0, 0],
+            scores: vec![0; self.players],
             current: 0,
             turn_points: 0,
             dice: self.settings.dice,
@@ -212,7 +234,7 @@ impl Game for DiceGame {
     fn view(&self, s: &DiceGameState, seat: Seat) -> DiceGameView {
         DiceGameView {
             me: s.scores[seat],
-            opponent: s.scores[1 - seat],
+            opponents: opponents(s, seat).collect(),
             turn_points: s.turn_points,
             roll: s.roll.unwrap_or_default(),
             offer: s.offer,
@@ -221,17 +243,16 @@ impl Game for DiceGame {
 
     fn result(&self, s: &DiceGameState) -> Option<Vec<f64>> {
         let winner = s.scores.iter().position(|p| *p == self.settings.target)?;
-        Some(if winner == 0 {
-            vec![1.0, 0.0]
-        } else {
-            vec![0.0, 1.0]
-        })
+        let mut result = vec![0.0; self.players];
+        result[winner] = 1.0;
+        Some(result)
     }
 
     fn fields(&self, s: &DiceGameState) -> Vec<(&'static str, f64)> {
+        let best_opponent = opponents(s, s.current).max().unwrap_or_default();
         vec![
             ("score", f64::from(s.scores[s.current])),
-            ("opponent_score", f64::from(s.scores[1 - s.current])),
+            ("opponent_score", f64::from(best_opponent)),
             ("turn_points", f64::from(s.turn_points)),
             ("dice", f64::from(s.dice)),
             ("offered_points", f64::from(s.offer.map_or(0, |o| o.points))),

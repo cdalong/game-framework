@@ -110,9 +110,28 @@ fn bad_strategies_list_the_valid_forms() {
 
 #[test]
 fn wrong_number_of_players_is_an_error() {
-    let output = play("random", "42");
-    assert!(!output.status.success());
-    assert!(text(&output.stderr).contains("needs 2 players, but got 1"));
+    for count in [1, 9] {
+        let output = play(&vec!["random"; count].join(","), "42");
+        assert!(!output.status.success());
+        let expected = format!("players must be between 2 and 8, not {count}");
+        assert!(text(&output.stderr).contains(&expected));
+    }
+}
+
+#[test]
+fn eight_can_play() {
+    let output = play(&["threshold:1.0"; 8].join(","), "42");
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let printed = text(&output.stdout);
+    let lines: Vec<&str> = printed.lines().collect();
+    let [.., score, winner] = lines[..] else {
+        panic!("unexpected ending:\n{printed}");
+    };
+    let scores = score.strip_prefix("Final score: ").expect(score);
+    assert_eq!(scores.split(", ").count(), 8, "{score}");
+    let won = scores.split(", ").find(|s| s.ends_with(" 10000")).unwrap();
+    let seat = won.split(' ').next().unwrap();
+    assert_eq!(winner, format!("Winner: {seat} (threshold:1.0)"));
 }
 
 #[test]
