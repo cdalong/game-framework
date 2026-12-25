@@ -1,5 +1,7 @@
 //! Turns the strategy names typed on the command line into bots.
 
+use std::str::FromStr;
+
 use gf_core::Strategy;
 use gf_games::dice_game::{DiceGame, DiceGameSettings};
 use gf_strategies::RandomBot;
@@ -76,6 +78,49 @@ pub fn split_players(list: &str) -> Vec<String> {
         }
     }
     players
+}
+
+/// Evenly spaced settings, typed as `from:to:step`. Both ends are included.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grid {
+    from: f64,
+    step: f64,
+    count: u32,
+}
+
+/// Stops a mistyped step from starting a sweep that would never end.
+const MAX_GRID: f64 = 1_000.0;
+
+impl FromStr for Grid {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        parse_grid(text).ok_or_else(|| {
+            format!("expected from:to:step, from 0 upwards and with at most {MAX_GRID} settings")
+        })
+    }
+}
+
+fn parse_grid(text: &str) -> Option<Grid> {
+    let numbers: Option<Vec<f64>> = text.split(':').map(|n| n.parse().ok()).collect();
+    let [from, to, step] = numbers?.try_into().ok()?;
+    // The small addition stops rounding from losing the last setting.
+    let count = ((to - from) / step + 1e-9).floor() + 1.0;
+    let valid = from >= 0.0 && to >= from && step > 0.0 && (1.0..=MAX_GRID).contains(&count);
+    valid.then_some(Grid {
+        from,
+        step,
+        count: count as u32,
+    })
+}
+
+impl Grid {
+    pub fn values(&self) -> Vec<f64> {
+        let value = |index| self.from + f64::from(index) * self.step;
+        // Rounding turns 0.30000000000000004 back into 0.3.
+        let clean = |value: f64| (value * 1e9).round() / 1e9;
+        (0..self.count).map(value).map(clean).collect()
+    }
 }
 
 impl StrategySpec {

@@ -3,3 +3,5 @@ results/
 .venv/
 .ipynb_checkpoints/
 .superpowers/
+__pycache__/
+.pytest_cache/

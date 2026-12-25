@@ -258,7 +258,7 @@ Default: `stop_at = [300, 250, 400, 1000, 2000, 10000]`, `KeepRule::All`. Aggres
 **Interfaces - Produces:**
 
 ```rust
-pub type Factory<G> = Box<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
+pub type Factory<G> = Arc<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
 pub struct Entrant<G: Game> { pub name: String, pub make: Factory<G> }
 pub struct MatchConfig { pub games: u64, pub run_seed: u64, pub max_choices: u32 }   // max_choices default 2_000
 pub struct GameRow { pub seed: GameSeed, pub seats: Vec<usize>, pub report: GameReport }  // seats[i] = entrant in seat i
@@ -291,12 +291,12 @@ pub struct RecordOptions { pub decisions: bool, pub replays: u32 }   // replays 
 pub struct RunFolder { /* path */ }
 impl RunFolder {
     pub fn create(path: &Path, manifest: &Manifest) -> Result<Self, RecordError>;   // error if it exists and is not empty
-    pub fn write_match<G: Game>(&mut self, game: &G, entrants: &[Entrant<G>], config: &MatchConfig, options: &RecordOptions) -> Result<MatchResult, RecordError>;
+    pub fn write_match<G: Game>(&mut self, stage: &str, game: &G, entrants: &[Entrant<G>], config: &MatchConfig, options: &RecordOptions) -> Result<MatchResult, RecordError>;
     pub fn finish(self) -> Result<(), RecordError>;
 }
 ```
 
-Files: `run.json` (settings, seed, code version from `git describe --always --dirty`, command line); `summary.parquet` (match, game, seat_order, winner, unfinished, choices); `rates.parquet` (match, entrant, opponent, mean, low, high, games, unfinished); `decisions.parquet` (match, game, seat, action, then one column per `fields` entry); `replays/<match>-<game>.json` (settings, seed, steps).
+Files: `run.json` (settings, seed, code version from `git describe --always --dirty`, command line); `summary.parquet` (match, game, seat, entrant, result, choices), one row per seat with an empty result if unfinished; `rates.parquet` (stage, match, run_seed, entrant, opponents, mean, low, high, games, unfinished); `decisions.parquet` (match, game, seat, action, then one column per `fields` entry); `replays/<match>-<game>.json` (settings, seed, steps).
 
 - [ ] **Step 1: Failing tests**
   - Reading back `summary.parquet` and `rates.parquet` matches the in-memory `MatchResult`.

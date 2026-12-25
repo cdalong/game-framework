@@ -13,11 +13,21 @@ gf-core = { path = "crates/core" }
 gf-components = { path = "crates/components" }
 gf-games = { path = "crates/games" }
 gf-strategies = { path = "crates/strategies" }
+gf-experiments = { path = "crates/experiments" }
 
 # Pinned exactly: recorded seeds depend on the output of these two.
 rand = "=0.10.5"
 rand_chacha = "=0.10.1"
 
+arrow = { version = "60.2", default-features = false }
 clap = { version = "4.6", features = ["derive"] }
+parquet = { version = "60.2", default-features = false, features = ["arrow", "snap"] }
+rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
 thiserror = "2"
+
+# The tests play thousands of games, which takes far longer without this.
+[profile.dev]
+opt-level = 1
