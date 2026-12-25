@@ -51,7 +51,7 @@ def aggression_chart(run_folder: Path) -> Figure:
     axes.tick_params(colors=MUTED, length=0)
     axes.spines[["top", "right", "left"]].set_visible(False)
     axes.spines["bottom"].set_color(GRID)
-    axes.legend(loc="lower left", frameon=False, labelcolor=MUTED)
+    axes.legend(loc="lower left", facecolor=SURFACE, edgecolor="none", framealpha=1, labelcolor=MUTED)
     return figure
 
 

@@ -258,7 +258,7 @@ Default: `stop_at = [300, 250, 400, 1000, 2000, 10000]`, `KeepRule::All`. Aggres
 **Interfaces - Produces:**
 
 ```rust
-pub type Factory<G> = Box<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
+pub type Factory<G> = Arc<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
 pub struct Entrant<G: Game> { pub name: String, pub make: Factory<G> }
 pub struct MatchConfig { pub games: u64, pub run_seed: u64, pub max_choices: u32 }   // max_choices default 2_000
 pub struct GameRow { pub seed: GameSeed, pub seats: Vec<usize>, pub report: GameReport }  // seats[i] = entrant in seat i
