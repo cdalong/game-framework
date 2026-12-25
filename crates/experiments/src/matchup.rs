@@ -15,6 +15,15 @@ pub struct Entrant<G: Game> {
     pub make: Factory<G>,
 }
 
+impl<G: Game> Clone for Entrant<G> {
+    fn clone(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            make: Arc::clone(&self.make),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct MatchConfig {
     /// Rounded up so that every entrant plays every seat equally often.
