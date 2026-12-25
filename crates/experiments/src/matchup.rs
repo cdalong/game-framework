@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 use gf_core::{Game, GameReport, GameSeed, Observer, RunError, Strategy, play};
 use rayon::prelude::*;
@@ -6,7 +7,7 @@ use rayon::prelude::*;
 use crate::{WinRate, wilson};
 
 /// Makes a fresh copy of a strategy for each game.
-pub type Factory<G> = Box<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
+pub type Factory<G> = Arc<dyn Fn() -> Box<dyn Strategy<G>> + Send + Sync>;
 
 /// A strategy taking part in a match.
 pub struct Entrant<G: Game> {
@@ -47,7 +48,7 @@ pub fn run_match<G: Game>(
     config: &MatchConfig,
 ) -> Result<MatchResult, RunError> {
     let games = game_count(game, entrants, config)?;
-    let played = play_games(game, entrants, config, 0..games, || ())?;
+    let played = play_games(game, entrants, config, 0..games, |_| ())?;
     Ok(MatchResult::new(
         played.into_iter().map(|(row, ())| row).collect(),
         entrants.len(),
@@ -77,7 +78,7 @@ pub(crate) fn play_games<G: Game, O: Observer<G> + Send>(
     entrants: &[Entrant<G>],
     config: &MatchConfig,
     range: Range<u64>,
-    observer: impl Fn() -> O + Sync,
+    observer: impl Fn(u64) -> O + Sync,
 ) -> Result<Vec<(GameRow, O)>, RunError> {
     let count = entrants.len();
     range
@@ -90,7 +91,7 @@ pub(crate) fn play_games<G: Game, O: Observer<G> + Send>(
                 run: config.run_seed,
                 game: index,
             };
-            let mut observer = observer();
+            let mut observer = observer(index);
             let report = play(game, &mut players, seed, config.max_choices, &mut observer)?;
             Ok((GameRow { seats, report }, observer))
         })

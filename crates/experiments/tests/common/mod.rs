@@ -1,5 +1,7 @@
 //! Entrants shared by the tests.
 
+use std::sync::Arc;
+
 use gf_core::{Game, GameRng, Seat, Strategy, Turn};
 use gf_experiments::Entrant;
 use gf_games::dice_game::{DiceGame, DiceGameAction, DiceGameSettings, DiceGameView, Then};
@@ -13,7 +15,7 @@ pub fn dice_game() -> DiceGame {
 pub fn threshold(aggression: f64) -> Entrant<DiceGame> {
     Entrant {
         name: format!("threshold:{aggression}"),
-        make: Box::new(move || {
+        make: Arc::new(move || {
             Box::new(PolicyBot {
                 policy: Threshold::default_rule().with_aggression(aggression),
                 settings: DiceGameSettings::default(),
@@ -25,7 +27,7 @@ pub fn threshold(aggression: f64) -> Entrant<DiceGame> {
 pub fn random<G: Game>() -> Entrant<G> {
     Entrant {
         name: "random".into(),
-        make: Box::new(|| Box::new(RandomBot)),
+        make: Arc::new(|| Box::new(RandomBot)),
     }
 }
 
@@ -47,7 +49,7 @@ impl Strategy<DiceGame> for NeverBanks {
 pub fn never_banks() -> Entrant<DiceGame> {
     Entrant {
         name: "never banks".into(),
-        make: Box::new(|| Box::new(NeverBanks)),
+        make: Arc::new(|| Box::new(NeverBanks)),
     }
 }
 

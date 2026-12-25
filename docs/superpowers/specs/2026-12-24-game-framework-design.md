@@ -118,7 +118,9 @@ Rules that hold for every game:
 
 The runner emits events (game start, chance outcome, choice, game end) to an optional recorder.
 
-- **Summary**, always: one row per game with matchup, seed, seat order, result and length.
+- **Summary**, always: one row per seat of each game, with the entrant, its result and the game's length. This
+  way shared wins and any number of seats fit.
+- **Rates**, always: one row per entrant of each match, with its opponents, seed, win rate and interval.
 - **Decisions**, optional: one row per choice with seat, action, and fields the game chooses to expose.
 - **Replays**, optional: saved for a sample of games, or for specified seeds.
 
@@ -248,6 +250,8 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 | 6. Bots that search | Tree search | It beats Random at Dice and Connect Four, and its Dice cost is measured |
 | 7. See it | Browser UI for replays and charts | Needs its own design |
 | 8. Self-taught bots | Learned evaluators | Needs its own design |
+| 9. Camel Up | A later game for more than two players | Needs its own plan |
+| 10. Hosted app | Much later: an online app, with a database at that point | Needs its own design. Until then results stay in files |
 
 Steps 1 to 3 are the first implementation plan. Steps 4 to 6 get a plan each.
 
