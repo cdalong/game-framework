@@ -45,7 +45,7 @@ impl<P: DiceGamePolicy + Send> Strategy<DiceGame> for PolicyBot<P> {
             view.turn_points,
             &keeps,
         );
-        DiceGameAction {
+        DiceGameAction::Score {
             keep: keeps[index],
             then,
         }

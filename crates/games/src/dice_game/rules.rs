@@ -36,9 +36,18 @@ pub enum Then {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DiceGameAction {
-    pub keep: Keep,
-    pub then: Then,
+pub enum DiceGameAction {
+    /// Set scoring dice aside after a roll.
+    Score { keep: Keep, then: Then },
+}
+
+impl DiceGameAction {
+    /// The dice kept and what follows, if this is a choice about a roll.
+    pub fn score(&self) -> Option<(&Keep, Then)> {
+        match self {
+            Self::Score { keep, then } => Some((keep, *then)),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,13 +112,13 @@ impl Game for DiceGame {
             let past_target = score + turn_total > self.settings.target;
             // Going past the target ends the turn whatever the player does, so it is offered once.
             if past_target || score > 0 || turn_total >= self.settings.entry {
-                actions.push(DiceGameAction {
+                actions.push(DiceGameAction::Score {
                     keep,
                     then: Then::Bank,
                 });
             }
             if !past_target {
-                actions.push(DiceGameAction {
+                actions.push(DiceGameAction::Score {
                     keep,
                     then: Then::Roll,
                 });
@@ -119,11 +128,12 @@ impl Game for DiceGame {
     }
 
     fn apply(&self, s: &mut DiceGameState, a: &DiceGameAction) {
-        let turn_total = s.turn_points + a.keep.points;
-        match a.then {
+        let DiceGameAction::Score { keep, then } = a;
+        let turn_total = s.turn_points + keep.points;
+        match then {
             Then::Roll => {
                 s.turn_points = turn_total;
-                s.dice = a.keep.next_dice;
+                s.dice = keep.next_dice;
                 s.roll = None;
             }
             Then::Bank => {

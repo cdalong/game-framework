@@ -26,7 +26,7 @@ mod tests {
         let roll = DiceCounts::from_faces(&[1, 5, 2]);
         let legal: Vec<DiceGameAction> = keeps(&DiceGameSettings::default(), &roll)
             .into_iter()
-            .map(|keep| DiceGameAction {
+            .map(|keep| DiceGameAction::Score {
                 keep,
                 then: Then::Roll,
             })

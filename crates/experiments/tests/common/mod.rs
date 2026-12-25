@@ -41,7 +41,9 @@ impl Strategy<DiceGame> for NeverBanks {
         legal: &[DiceGameAction],
         _: &mut GameRng,
     ) -> DiceGameAction {
-        let roll = legal.iter().find(|a| a.then == Then::Roll);
+        let roll = legal
+            .iter()
+            .find(|a| a.score().is_some_and(|(_, then)| then == Then::Roll));
         roll.unwrap_or(&legal[0]).clone()
     }
 }

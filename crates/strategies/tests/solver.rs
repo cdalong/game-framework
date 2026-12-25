@@ -188,7 +188,7 @@ fn no_better_choice() {
                 game.apply(&mut next, &action);
                 let value = worth(solution, &game, &next);
                 best = best.max(value);
-                if action.keep == options[index] && action.then == then {
+                if action.score() == Some((&options[index], then)) {
                     chosen = Some(value);
                 }
             }

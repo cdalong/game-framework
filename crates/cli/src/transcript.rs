@@ -2,7 +2,7 @@
 
 use gf_components::dice::DiceCounts;
 use gf_core::{Event, Game, Observer};
-use gf_games::dice_game::{DiceGame, DiceGameState, Then, keeps};
+use gf_games::dice_game::{DiceGame, DiceGameAction, DiceGameState, Then, keeps};
 
 /// Follows a game and builds up its text.
 pub struct Transcript {
@@ -66,11 +66,11 @@ impl Observer<DiceGame> for Transcript {
                 action,
             } => {
                 let opening = self.opening(&before.roll.unwrap_or_default());
-                let keep = &action.keep;
+                let DiceGameAction::Score { keep, then } = action;
                 let turn_total = before.turn_points + keep.points;
                 let score = before.scores[*seat] + turn_total;
                 let target = game.settings().target;
-                let then = match action.then {
+                let then = match then {
                     Then::Roll => format!("roll {}, turn total {turn_total}", keep.next_dice),
                     Then::Bank if score > target => {
                         format!("past {target}, loses {turn_total}")
