@@ -76,3 +76,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 (cd analysis && uv run pytest)
 ```
+
+GitHub runs the same checks on every pull request and on `main` (`.github/workflows/ci.yml`).
