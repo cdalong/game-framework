@@ -2,7 +2,7 @@
 
 use gf_components::dice::DiceCounts;
 use gf_core::{Event, Game, Observer};
-use gf_games::dice_game::{DiceGame, DiceGameState, Then, keeps};
+use gf_games::dice_game::{DiceGame, DiceGameAction, DiceGameState, Then, keeps};
 
 /// Follows a game and builds up its text.
 pub struct Transcript {
@@ -32,12 +32,43 @@ impl Transcript {
 
     /// How a line starts: who is playing, the score they hold, and the roll.
     fn opening(&self, roll: &DiceCounts) -> String {
+        format!("{} | rolled {}", self.player(), faces(roll))
+    }
+
+    fn player(&self) -> String {
         let seat = self.state.current;
+        format!("P{} {:>5}", seat + 1, self.state.scores[seat])
+    }
+
+    fn choice(
+        &self,
+        target: u32,
+        seat: usize,
+        before: &DiceGameState,
+        action: &DiceGameAction,
+    ) -> String {
+        let leftover = before.offer.map_or(String::new(), |offer| {
+            format!("{} dice and {} points", offer.dice, offer.points)
+        });
+        let (keep, then) = match action {
+            DiceGameAction::Steal => return format!("{} | steals {leftover}", self.player()),
+            DiceGameAction::Fresh => {
+                return format!("{} | starts fresh, leaving {leftover}", self.player());
+            }
+            DiceGameAction::Score { keep, then } => (keep, then),
+        };
+        let turn_total = before.turn_points + keep.points;
+        let score = before.scores[seat] + turn_total;
+        let then = match then {
+            Then::Roll => format!("roll {}, turn total {turn_total}", keep.next_dice),
+            Then::Bank if score > target => format!("past {target}, loses {turn_total}"),
+            Then::Bank => format!("bank -> {score}"),
+        };
         format!(
-            "P{} {:>5} | rolled {}",
-            seat + 1,
-            self.state.scores[seat],
-            faces(roll)
+            "{} | kept {} ({}) | {then}",
+            self.opening(&before.roll.unwrap_or_default()),
+            faces(&keep.dice),
+            keep.points
         )
     }
 }
@@ -53,35 +84,25 @@ impl Observer<DiceGame> for Transcript {
                 self.line("");
             }
             Event::Chance { outcome } => {
-                if keeps(game.settings(), outcome).is_empty() {
-                    let lost = self.state.turn_points;
-                    let opening = self.opening(outcome);
-                    self.line(&format!("{opening} | nothing scores, loses {lost}"));
-                }
+                let opening = self.opening(outcome);
+                let lost = self.state.turn_points;
                 game.resolve(&mut self.state, outcome);
+                if self.state.roll.is_none() {
+                    let why = if keeps(game.settings(), outcome).is_empty() {
+                        "nothing scores"
+                    } else {
+                        "scores too much"
+                    };
+                    self.line(&format!("{opening} | {why}, loses {lost}"));
+                }
             }
             Event::Choice {
                 seat,
                 before,
                 action,
             } => {
-                let opening = self.opening(&before.roll.unwrap_or_default());
-                let keep = &action.keep;
-                let turn_total = before.turn_points + keep.points;
-                let score = before.scores[*seat] + turn_total;
-                let target = game.settings().target;
-                let then = match action.then {
-                    Then::Roll => format!("roll {}, turn total {turn_total}", keep.next_dice),
-                    Then::Bank if score > target => {
-                        format!("past {target}, loses {turn_total}")
-                    }
-                    Then::Bank => format!("bank -> {score}"),
-                };
-                self.line(&format!(
-                    "{opening} | kept {} ({}) | {then}",
-                    faces(&keep.dice),
-                    keep.points
-                ));
+                let line = self.choice(game.settings().target, *seat, before, action);
+                self.line(&line);
                 game.apply(&mut self.state, action);
             }
             Event::End { report, state } => {

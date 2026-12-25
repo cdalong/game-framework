@@ -1,18 +1,19 @@
-//! The `match` and `sweep` commands.
+//! The commands that play many games.
 
 use std::env;
 use std::error::Error;
 use std::fmt::Write;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use clap::Args;
 use gf_core::{Game, RunError};
-use gf_experiments::{Entrant, Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
-use gf_games::dice_game::{DiceGame, DiceGameSettings};
+use gf_experiments::{Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
+use gf_games::dice_game::DiceGame;
+use gf_strategies::dice_game::{KeepRule, Threshold, cost, improve_rule};
 
 use crate::MAX_CHOICES;
-use crate::spec::{Grid, SpecError, parse_strategy, split_players};
+use crate::spec::{Grid, rule_name, split_players};
+use crate::table::{RuleArgs, Table};
 
 /// Options shared by every command that plays many games.
 #[derive(Args)]
@@ -26,6 +27,8 @@ pub struct BulkArgs {
     /// A new or empty folder for the results.
     #[arg(long)]
     out: PathBuf,
+    #[command(flatten)]
+    rules: RuleArgs,
 }
 
 #[derive(Args)]
@@ -58,13 +61,20 @@ pub struct SweepArgs {
     bulk: BulkArgs,
 }
 
+#[derive(Args)]
+pub struct BestRuleArgs {
+    #[command(flatten)]
+    bulk: BulkArgs,
+}
+
 /// Plays one match and returns the text to print.
 pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
-    let game = DiceGame::new(DiceGameSettings::default())?;
+    let table = Table::new(&args.bulk.rules)?;
+    let game = &table.game;
     let names = split_players(&args.players);
     let entrants: Vec<_> = names
         .iter()
-        .map(|name| entrant(name, &game))
+        .map(|name| table.entrant(name))
         .collect::<Result<_, _>>()?;
     // Checked here as well as by the engine, so that a slip doesn't leave a folder behind.
     if entrants.len() != game.seats() {
@@ -72,12 +82,12 @@ pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
         return Err(RunError::SeatCount { expected, got }.into());
     }
 
-    let mut folder = args.bulk.start(&game)?;
+    let mut folder = args.bulk.start(game)?;
     let options = RecordOptions {
         decisions: args.decisions,
         replays: args.replays,
     };
-    let result = folder.write_match("match", &game, &entrants, &args.bulk.config(), &options)?;
+    let result = folder.write_match("match", game, &entrants, &args.bulk.config(), &options)?;
     folder.finish()?;
 
     let mut text = String::new();
@@ -89,18 +99,19 @@ pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
 
 /// Runs a sweep and returns the text to print.
 pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
-    let game = DiceGame::new(DiceGameSettings::default())?;
-    let baseline = entrant(&args.baseline, &game)?;
+    let table = Table::new(&args.bulk.rules)?;
+    let game = &table.game;
+    let baseline = table.entrant(&args.baseline)?;
     let settings: Vec<_> = args
         .aggression
         .values()
         .iter()
-        .map(|a| entrant(&format!("threshold:{a}"), &game))
+        .map(|a| table.entrant(&format!("threshold:{a}")))
         .collect::<Result<_, _>>()?;
 
-    let mut folder = args.bulk.start(&game)?;
+    let mut folder = args.bulk.start(game)?;
     let config = args.bulk.config();
-    let result = sweep(&game, &settings, &baseline, &config, args.top, &mut folder)?;
+    let result = sweep(game, &settings, &baseline, &config, args.top, &mut folder)?;
     folder.finish()?;
 
     let mut text = String::new();
@@ -124,13 +135,82 @@ pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
     Ok(text)
 }
 
-fn entrant(name: &str, game: &DiceGame) -> Result<Entrant<DiceGame>, SpecError> {
-    let spec = parse_strategy(name)?;
-    let settings = *game.settings();
-    Ok(Entrant {
-        name: name.into(),
-        make: Arc::new(move || spec.build(&settings)),
-    })
+/// The aggression and the way of keeping dice that each search starts from.
+const STARTS: [(f64, KeepRule); 6] = [
+    (0.5, KeepRule::All),
+    (0.5, KeepRule::Fewest),
+    (1.0, KeepRule::All),
+    (1.0, KeepRule::Fewest),
+    (1.5, KeepRule::All),
+    (1.5, KeepRule::Fewest),
+];
+/// With stealing on, one search alone takes many minutes.
+const STARTS_WITH_STEALING: [(f64, KeepRule); 1] = [(1.0, KeepRule::All)];
+
+/// Searches for the best simple rule, checks it by simulation, and returns the text to print.
+pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
+    let table = Table::new(&args.bulk.rules)?;
+    let mut folder = args.bulk.start(&table.game)?;
+    let solution = table.solution();
+    let mut text = String::new();
+    let first = solution.first_player_win() * 100.0;
+    writeln!(
+        text,
+        "Going first wins {first:.2}% when both play perfectly\n"
+    )?;
+
+    let mut found = Vec::new();
+    let starts: &[_] = if table.game.settings().stealing {
+        &STARTS_WITH_STEALING
+    } else {
+        &STARTS
+    };
+    for &(aggression, keep) in starts {
+        let start = Threshold {
+            keep,
+            ..Threshold::default_rule().with_aggression(aggression)
+        };
+        let (rule, cost) = improve_rule(solution, &start);
+        let name = rule_name(&rule);
+        let keeping = match keep {
+            KeepRule::All => "all",
+            KeepRule::Fewest => "fewest",
+        };
+        writeln!(
+            text,
+            "From aggression {aggression}, keeping {keeping}: {name} costs {:.3}%",
+            cost * 100.0
+        )?;
+        found.push((aggression, name, cost));
+    }
+    let saved = found.iter().map(|(aggression, rule, cost)| {
+        serde_json::json!({ "start_aggression": aggression, "rule": rule, "cost": cost })
+    });
+    folder.save("rules.json", &saved.collect::<Vec<_>>())?;
+
+    let (_, best, best_cost) = found
+        .iter()
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .expect("there is always a start");
+    let default = "threshold:1.0";
+    let default_cost = cost(solution, &Threshold::default_rule());
+    writeln!(text, "\nBest rule {best} costs {:.3}%", best_cost * 100.0)?;
+    writeln!(
+        text,
+        "Default rule {default} costs {:.3}%",
+        default_cost * 100.0
+    )?;
+
+    writeln!(text, "\nSimulated against perfect play, as a check")?;
+    let options = RecordOptions::default();
+    for name in [best.as_str(), default] {
+        let entrants = [table.entrant(name)?, table.entrant("optimal")?];
+        let config = args.bulk.config();
+        let result = folder.write_match("check", &table.game, &entrants, &config, &options)?;
+        writeln!(text, "{}", describe(name, &result.rates[0]))?;
+    }
+    folder.finish()?;
+    Ok(text)
 }
 
 fn describe(name: &str, rate: &WinRate) -> String {

@@ -36,6 +36,42 @@ fn every_turn_is_shown() {
 }
 
 #[test]
+fn what_players_do_with_leftover_dice_is_shown() {
+    let args = |players| ["play", "dice", "--stealing", "--players", players];
+    let printed = text(&gf(&args("threshold:1.0,threshold:1.0")).stdout);
+    let steal = printed.lines().find(|l| l.contains("| steals "));
+    let steal = steal.unwrap_or_else(|| panic!("nobody steals in:\n{printed}"));
+    // Such as "P1   500 | steals 3 dice and 400 points".
+    let points: u32 = steal
+        .split_whitespace()
+        .nth_back(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(points >= 50, "{steal}");
+    let next = printed.lines().skip_while(|l| *l != steal).nth(1).unwrap();
+    assert_eq!(steal[..8], next[..8], "the same player rolls next");
+    assert!(printed.contains("| starts fresh, leaving "), "{printed}");
+
+    let without = text(&play("threshold:1.0,threshold:1.0", "42").stdout);
+    assert!(!without.contains("leaving") && !without.contains("steals"));
+}
+
+#[test]
+fn a_roll_that_scores_too_much_is_explained() {
+    // The target is so low that rolls often go past it.
+    let args = |extra| {
+        let mut args = vec!["play", "dice", "--players", "random,random"];
+        args.extend(["--entry", "50", "--target", "200"]);
+        args.extend(extra);
+        text(&gf(&args).stdout)
+    };
+    let strict = args(vec!["--strict-finish"]);
+    assert!(strict.contains("| scores too much, loses "), "{strict}");
+    assert!(!args(vec![]).contains("scores too much"));
+}
+
+#[test]
 fn a_rule_can_hold_commas() {
     let rule = "rule:300,250,400,1000,2000,10000:all";
     let spelled_out = play(&format!("{rule},random"), "42");

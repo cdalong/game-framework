@@ -130,6 +130,11 @@ impl RunFolder {
         Ok(result)
     }
 
+    /// Saves something else about the run as JSON. Existing files are never replaced.
+    pub fn save(&self, name: &str, value: &impl Serialize) -> Result<(), RecordError> {
+        write_json(&self.path.join(name), value)
+    }
+
     /// Completes the tables.
     pub fn finish(self) -> Result<(), RecordError> {
         self.summary.finish()?;

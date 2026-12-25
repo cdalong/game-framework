@@ -26,7 +26,7 @@ mod tests {
         let roll = DiceCounts::from_faces(&[1, 5, 2]);
         let legal: Vec<DiceGameAction> = keeps(&DiceGameSettings::default(), &roll)
             .into_iter()
-            .map(|keep| DiceGameAction {
+            .map(|keep| DiceGameAction::Score {
                 keep,
                 then: Then::Roll,
             })
@@ -37,6 +37,7 @@ mod tests {
             opponent: 0,
             turn_points: 0,
             roll,
+            offer: None,
         };
         let mut rng = GameSeed { run: 1, game: 0 }.strategy_rng(0);
         let mut picked = [0; 3];

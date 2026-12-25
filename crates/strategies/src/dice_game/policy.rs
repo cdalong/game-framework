@@ -1,6 +1,6 @@
 use gf_core::{GameRng, Strategy};
 use gf_games::dice_game::{
-    DiceGame, DiceGameAction, DiceGameSettings, DiceGameView, Keep, Then, keeps,
+    DiceGame, DiceGameAction, DiceGameSettings, DiceGameView, Keep, Offer, Then, keeps,
 };
 
 /// A fixed way of playing Dice, with no randomness of its own.
@@ -15,6 +15,17 @@ pub trait DiceGamePolicy: Sync {
         turn_points: u32,
         keeps: &[Keep],
     ) -> (usize, Then);
+
+    /// Whether to carry on from the points and dice the opponent just banked.
+    fn steals(&self, _: &DiceGameSettings, _me: u32, _opponent: u32, _: Offer) -> bool {
+        false
+    }
+
+    /// Whether the choice can depend on the opponent's score. Saying no when it can't makes
+    /// exact win rates much quicker to work out.
+    fn watches_opponent(&self) -> bool {
+        true
+    }
 }
 
 /// Plays a policy as a [`Strategy`]. `settings` must match the game being played.
@@ -31,6 +42,16 @@ impl<P: DiceGamePolicy + Send> Strategy<DiceGame> for PolicyBot<P> {
         _: &[DiceGameAction],
         _: &mut GameRng,
     ) -> DiceGameAction {
+        if let Some(offer) = view.offer {
+            let steals = self
+                .policy
+                .steals(&self.settings, view.me, view.opponent, offer);
+            return if steals {
+                DiceGameAction::Steal
+            } else {
+                DiceGameAction::Fresh
+            };
+        }
         let keeps = keeps(&self.settings, &view.roll);
         let (index, then) = self.policy.decide(
             &self.settings,
@@ -39,7 +60,7 @@ impl<P: DiceGamePolicy + Send> Strategy<DiceGame> for PolicyBot<P> {
             view.turn_points,
             &keeps,
         );
-        DiceGameAction {
+        DiceGameAction::Score {
             keep: keeps[index],
             then,
         }

@@ -1,11 +1,8 @@
-//! Turns the strategy names typed on the command line into bots.
+//! Reads the strategies and settings typed on the command line.
 
 use std::str::FromStr;
 
-use gf_core::Strategy;
-use gf_games::dice_game::{DiceGame, DiceGameSettings};
-use gf_strategies::RandomBot;
-use gf_strategies::dice_game::{KeepRule, PolicyBot, Threshold};
+use gf_strategies::dice_game::{KeepRule, Threshold};
 use thiserror::Error;
 
 /// A strategy named on the command line.
@@ -13,6 +10,7 @@ use thiserror::Error;
 pub enum StrategySpec {
     Random,
     Threshold(Threshold),
+    Optimal,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -22,7 +20,10 @@ pub enum StrategySpec {
   threshold:<aggression>          a number, 0 or above; 1.0 is the default rule
   threshold:<aggression>:fewest   the same, keeping as few dice as possible
   rule:<six comma-separated scores>:<all|fewest>
-                                  scores to stop at with 1 to 6 dice left"
+                                  scores to stop at with 1 to 6 dice left
+  rule:<six scores>:<all|fewest>:<six scores>
+                                  the same, and the points worth stealing with 1 to 6 dice
+  optimal                         perfect play"
 )]
 pub struct SpecError {
     text: String,
@@ -36,10 +37,11 @@ fn parse(text: &str) -> Option<StrategySpec> {
     let parts: Vec<&str> = text.split(':').collect();
     match parts[..] {
         ["random"] => Some(StrategySpec::Random),
+        ["optimal"] => Some(StrategySpec::Optimal),
         ["threshold", aggression] => threshold(aggression, KeepRule::All),
         ["threshold", aggression, "fewest"] => threshold(aggression, KeepRule::Fewest),
-        ["rule", scores, "all"] => rule(scores, KeepRule::All),
-        ["rule", scores, "fewest"] => rule(scores, KeepRule::Fewest),
+        ["rule", stops, keep] => rule(stops, keep, None),
+        ["rule", stops, keep, steals] => rule(stops, keep, Some(steals)),
         _ => None,
     }
 }
@@ -56,12 +58,43 @@ fn threshold(aggression: &str, keep: KeepRule) -> Option<StrategySpec> {
     Some(StrategySpec::Threshold(rule.with_aggression(aggression)))
 }
 
-fn rule(scores: &str, keep: KeepRule) -> Option<StrategySpec> {
-    let scores: Option<Vec<u32>> = scores.split(',').map(|s| s.parse().ok()).collect();
-    Some(StrategySpec::Threshold(Threshold {
-        stop_at: scores?.try_into().ok()?,
-        keep,
-    }))
+fn rule(stops: &str, keep: &str, steals: Option<&str>) -> Option<StrategySpec> {
+    let mut rule = Threshold {
+        stop_at: six_scores(stops)?,
+        keep: match keep {
+            "all" => KeepRule::All,
+            "fewest" => KeepRule::Fewest,
+            _ => return None,
+        },
+        ..Threshold::default_rule()
+    };
+    if let Some(steals) = steals {
+        rule.steal_at = six_scores(steals)?;
+    }
+    Some(StrategySpec::Threshold(rule))
+}
+
+fn six_scores(text: &str) -> Option<[u32; 6]> {
+    let scores: Option<Vec<u32>> = text.split(',').map(|s| s.parse().ok()).collect();
+    scores?.try_into().ok()
+}
+
+fn join(scores: [u32; 6]) -> String {
+    scores.map(|score| score.to_string()).join(",")
+}
+
+/// The name that `parse_strategy` reads back as this rule. The scores to steal at are left out
+/// when they are the default ones.
+pub fn rule_name(rule: &Threshold) -> String {
+    let keep = match rule.keep {
+        KeepRule::All => "all",
+        KeepRule::Fewest => "fewest",
+    };
+    let mut name = format!("rule:{}:{keep}", join(rule.stop_at));
+    if rule.steal_at != Threshold::default_rule().steal_at {
+        name = format!("{name}:{}", join(rule.steal_at));
+    }
+    name
 }
 
 /// Splits a comma-separated list of strategies. A rule has commas of its own, so a piece that
@@ -123,18 +156,6 @@ impl Grid {
     }
 }
 
-impl StrategySpec {
-    pub fn build(&self, settings: &DiceGameSettings) -> Box<dyn Strategy<DiceGame>> {
-        match self {
-            Self::Random => Box::new(RandomBot),
-            Self::Threshold(policy) => Box::new(PolicyBot {
-                policy: *policy,
-                settings: *settings,
-            }),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +169,7 @@ mod tests {
         };
         for (text, expected) in [
             ("random", StrategySpec::Random),
+            ("optimal", StrategySpec::Optimal),
             ("threshold:1", StrategySpec::Threshold(default)),
             ("threshold:1.0:fewest", StrategySpec::Threshold(fewest)),
             (
@@ -157,6 +179,39 @@ mod tests {
         ] {
             assert_eq!(parse_strategy(text), Ok(expected), "{text}");
         }
+    }
+
+    #[test]
+    fn rule_names_read_back_as_the_same_rule() {
+        for keep in [KeepRule::All, KeepRule::Fewest] {
+            let rule = Threshold {
+                keep,
+                ..Threshold::default_rule()
+            };
+            let name = rule_name(&rule);
+            assert_eq!(
+                parse_strategy(&name),
+                Ok(StrategySpec::Threshold(rule)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn steal_scores_are_named_only_when_changed() {
+        let stops = "rule:300,250,400,1000,2000,10000:all";
+        let default = Threshold::default_rule();
+        assert_eq!(rule_name(&default), stops);
+
+        let steal_at = [1, 2, 3, 4, 5, 6];
+        let bolder = Threshold {
+            steal_at,
+            ..default
+        };
+        let name = format!("{stops}:1,2,3,4,5,6");
+        assert_eq!(rule_name(&bolder), name);
+        assert_eq!(parse_strategy(&name), Ok(StrategySpec::Threshold(bolder)));
+        assert_eq!(split_players(&format!("{name},random")), [&name, "random"]);
     }
 
     #[test]
@@ -173,6 +228,8 @@ mod tests {
             "rule:1,2,3,4,5,6,7:all",
             "rule:1,2,3,4,5,-6:all",
             "rule:1,2,3,4,5,6",
+            "rule:1,2,3,4,5,6:all:1,2",
+            "rule:1,2,3,4,5,6:all:1,2,3,4,5,6:7",
         ] {
             assert!(parse_strategy(text).is_err(), "{text:?} was accepted");
         }

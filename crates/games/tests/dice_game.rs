@@ -17,6 +17,7 @@ fn waiting(score: u32, turn_points: u32, dice: u8) -> DiceGameState {
         turn_points,
         dice,
         roll: None,
+        offer: None,
     }
 }
 
@@ -26,9 +27,10 @@ fn rolled(game: &DiceGame, mut state: DiceGameState, faces: &[u8]) -> DiceGameSt
 }
 
 fn pick(game: &DiceGame, state: &DiceGameState, points: u32, then: Then) -> Option<DiceGameAction> {
-    game.actions(state)
-        .into_iter()
-        .find(|a| a.keep.points == points && a.then == then)
+    game.actions(state).into_iter().find(|a| {
+        a.score()
+            .is_some_and(|(k, t)| k.points == points && t == then)
+    })
 }
 
 fn act(game: &DiceGame, state: &mut DiceGameState, points: u32, then: Then) {
@@ -63,7 +65,7 @@ fn overshoot_scores_nothing() {
     let mut state = rolled(&game, waiting(9_950, 0, 6), &[1, 2, 3, 3, 4, 4]);
     let offered = game.actions(&state);
     assert_eq!(offered.len(), 1);
-    assert_eq!(offered[0].then, Then::Bank);
+    assert_eq!(offered[0].score().unwrap().1, Then::Bank);
     act(&game, &mut state, 100, Then::Bank);
     assert_eq!(state.scores, [9_950, 3_000]);
     assert_eq!((state.current, state.turn_points, state.dice), (1, 0, 6));
@@ -76,7 +78,7 @@ fn overshoot_counts_points_from_earlier_in_the_turn() {
     let offered: Vec<_> = game
         .actions(&state)
         .iter()
-        .map(|a| (a.keep.points, a.then))
+        .map(|a| a.score().map(|(keep, then)| (keep.points, then)).unwrap())
         .collect();
     assert_eq!(
         offered,
@@ -134,6 +136,7 @@ fn bust_loses_turn_points() {
             turn_points: 0,
             dice: 6,
             roll: None,
+            offer: None,
         }
     );
 }

@@ -25,6 +25,28 @@ impl DiceGame {
         s.turn_points = 0;
         s.dice = self.settings.dice;
         s.roll = None;
+        s.offer = None;
+    }
+
+    /// Ends the turn with `turn_total` points and `dice_left` dice not yet used.
+    fn bank(&self, s: &mut DiceGameState, turn_total: u32, dice_left: u8) {
+        let score = s.scores[s.current] + turn_total;
+        let scored = score <= self.settings.target;
+        if scored {
+            s.scores[s.current] = score;
+        }
+        self.pass_turn(s);
+        if score < self.settings.target {
+            s.offer = self.offer(s, turn_total, dice_left);
+        }
+    }
+
+    /// What the current player may steal from a turn just banked. There has to be room to score
+    /// at least once more, because stealing means rolling.
+    fn offer(&self, s: &DiceGameState, points: u32, dice: u8) -> Option<Offer> {
+        let score = s.scores[s.current];
+        let allowed = self.settings.stealing && score > 0 && score + points < self.settings.target;
+        allowed.then_some(Offer { points, dice })
     }
 }
 
@@ -36,9 +58,23 @@ pub enum Then {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DiceGameAction {
-    pub keep: Keep,
-    pub then: Then,
+pub enum DiceGameAction {
+    /// Set scoring dice aside after a roll.
+    Score { keep: Keep, then: Then },
+    /// Turn down an offer, and start with no points and every die.
+    Fresh,
+    /// Take up an offer.
+    Steal,
+}
+
+impl DiceGameAction {
+    /// The dice kept and what follows, if this is a choice about a roll.
+    pub fn score(&self) -> Option<(&Keep, Then)> {
+        match self {
+            Self::Score { keep, then } => Some((keep, *then)),
+            Self::Fresh | Self::Steal => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +87,15 @@ pub struct DiceGameState {
     pub dice: u8,
     /// A roll waiting for a choice. It always contains something that scores.
     pub roll: Option<DiceCounts>,
+    /// What the current player may steal, until they choose.
+    pub offer: Option<Offer>,
+}
+
+/// The points an opponent just banked and the dice they had left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Offer {
+    pub points: u32,
+    pub dice: u8,
 }
 
 /// Dice hides nothing, so this is the whole position from one seat's side.
@@ -60,6 +105,8 @@ pub struct DiceGameView {
     pub opponent: u32,
     pub turn_points: u32,
     pub roll: DiceCounts,
+    /// Set when the choice is whether to steal, and then there is no roll.
+    pub offer: Option<Offer>,
 }
 
 impl Game for DiceGame {
@@ -79,13 +126,14 @@ impl Game for DiceGame {
             turn_points: 0,
             dice: self.settings.dice,
             roll: None,
+            offer: None,
         }
     }
 
     fn turn(&self, s: &DiceGameState) -> Turn {
         if s.scores.contains(&self.settings.target) {
             Turn::Over
-        } else if s.roll.is_some() {
+        } else if s.roll.is_some() || s.offer.is_some() {
             Turn::Choose(s.current)
         } else {
             Turn::Chance
@@ -93,6 +141,9 @@ impl Game for DiceGame {
     }
 
     fn actions(&self, s: &DiceGameState) -> Vec<DiceGameAction> {
+        if s.offer.is_some() {
+            return vec![DiceGameAction::Fresh, DiceGameAction::Steal];
+        }
         let Some(roll) = &s.roll else {
             return Vec::new();
         };
@@ -103,13 +154,13 @@ impl Game for DiceGame {
             let past_target = score + turn_total > self.settings.target;
             // Going past the target ends the turn whatever the player does, so it is offered once.
             if past_target || score > 0 || turn_total >= self.settings.entry {
-                actions.push(DiceGameAction {
+                actions.push(DiceGameAction::Score {
                     keep,
                     then: Then::Bank,
                 });
             }
             if !past_target {
-                actions.push(DiceGameAction {
+                actions.push(DiceGameAction::Score {
                     keep,
                     then: Then::Roll,
                 });
@@ -119,19 +170,24 @@ impl Game for DiceGame {
     }
 
     fn apply(&self, s: &mut DiceGameState, a: &DiceGameAction) {
-        let turn_total = s.turn_points + a.keep.points;
-        match a.then {
-            Then::Roll => {
-                s.turn_points = turn_total;
-                s.dice = a.keep.next_dice;
-                s.roll = None;
+        let offer = s.offer.take();
+        match a {
+            DiceGameAction::Fresh => {}
+            DiceGameAction::Steal => {
+                let offer = offer.expect("stealing is only legal with an offer");
+                s.turn_points = offer.points;
+                s.dice = offer.dice;
             }
-            Then::Bank => {
-                let score = s.scores[s.current] + turn_total;
-                if score <= self.settings.target {
-                    s.scores[s.current] = score;
+            DiceGameAction::Score { keep, then } => {
+                let turn_total = s.turn_points + keep.points;
+                match then {
+                    Then::Roll => {
+                        s.turn_points = turn_total;
+                        s.dice = keep.next_dice;
+                        s.roll = None;
+                    }
+                    Then::Bank => self.bank(s, turn_total, keep.next_dice),
                 }
-                self.pass_turn(s);
             }
         }
     }
@@ -145,7 +201,8 @@ impl Game for DiceGame {
     }
 
     fn resolve(&self, s: &mut DiceGameState, o: &DiceCounts) {
-        if keeps(&self.settings, o).is_empty() {
+        let needed = self.settings.target - s.scores[s.current] - s.turn_points;
+        if self.settings.loses_turn(&keeps(&self.settings, o), needed) {
             self.pass_turn(s);
         } else {
             s.roll = Some(*o);
@@ -158,6 +215,7 @@ impl Game for DiceGame {
             opponent: s.scores[1 - seat],
             turn_points: s.turn_points,
             roll: s.roll.unwrap_or_default(),
+            offer: s.offer,
         }
     }
 
@@ -176,6 +234,8 @@ impl Game for DiceGame {
             ("opponent_score", f64::from(s.scores[1 - s.current])),
             ("turn_points", f64::from(s.turn_points)),
             ("dice", f64::from(s.dice)),
+            ("offered_points", f64::from(s.offer.map_or(0, |o| o.points))),
+            ("offered_dice", f64::from(s.offer.map_or(0, |o| o.dice))),
         ]
     }
 }

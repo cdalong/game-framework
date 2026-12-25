@@ -24,15 +24,30 @@ second run on fresh seeds, because the best of many settings is partly lucky.
 - **0.75 and 1 are too close to call.** Played against each other, 1 won 50.1% (49.8% to 50.4%).
 - **1.25 is slightly worse.** It lost to both, winning 48.7% each time.
 
+## Against perfect play
+
+The pattern is the same against a perfect player, but every setting loses. The default rule does best again,
+winning 34.8% (34.5% to 35.1%) on fresh seeds.
+
+| Aggression | Win rate against perfect play | 95% interval |
+|---|---|---|
+| 0 | 13.2% | 13.0% to 13.4% |
+| 0.5 | 31.2% | 30.9% to 31.5% |
+| 1 | 34.4% | 34.1% to 34.7% |
+| 1.5 | 30.3% | 30.1% to 30.6% |
+| 2 | 26.9% | 26.6% to 27.1% |
+| 3 | 18.3% | 18.1% to 18.6% |
+
 ## What this doesn't show
 
-Only one number was varied, so all six stopping scores moved together from one starting rule. A different
-mix could still beat the default. The best simple rule, and how far it falls short of perfect play, is the next step.
+Only one number was varied, so all six stopping scores moved together from one starting rule.
+[Adjusting each score separately](best-simple-rule.md) barely helps.
 
 ## Repeat it
 
 ```sh
 cargo run --release -- sweep dice --aggression 0:3:0.25 --baseline threshold:1.0 --games 100000 --seed 1 --out results/aggression
+cargo run --release -- sweep dice --aggression 0:3:0.25 --baseline optimal --games 100000 --seed 1 --out results/aggression-optimal
 ```
 
-This takes under a minute on four cores and always gives the same numbers. To draw the chart, open `analysis/aggression.ipynb`.
+This takes a few minutes on four cores and always gives the same numbers. To draw the chart, open `analysis/aggression.ipynb`.

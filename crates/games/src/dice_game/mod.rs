@@ -4,6 +4,6 @@ mod rules;
 mod scoring;
 mod settings;
 
-pub use rules::{DiceGame, DiceGameAction, DiceGameState, DiceGameView, Then};
+pub use rules::{DiceGame, DiceGameAction, DiceGameState, DiceGameView, Offer, Then};
 pub use scoring::{Keep, keeps};
-pub use settings::{DiceGameSettings, SettingsError};
+pub use settings::{DiceGameSettings, POINT_STEP, SettingsError};
