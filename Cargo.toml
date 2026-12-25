@@ -31,3 +31,7 @@ thiserror = "2"
 # The tests play thousands of games, which takes far longer without this.
 [profile.dev]
 opt-level = 1
+
+# Solving for perfect play is by far the heaviest work in the tests.
+[profile.dev.package.gf-strategies]
+opt-level = 3

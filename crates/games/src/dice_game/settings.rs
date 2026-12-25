@@ -26,7 +26,7 @@ impl Default for DiceGameSettings {
 }
 
 /// Every score is a multiple of this.
-const POINT_STEP: u32 = 50;
+pub const POINT_STEP: u32 = 50;
 
 /// Settings that no game can be played with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]

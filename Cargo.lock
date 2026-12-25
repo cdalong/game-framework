@@ -606,6 +606,7 @@ dependencies = [
  "gf-core",
  "gf-games",
  "rand",
+ "rayon",
 ]
 
 [[package]]
