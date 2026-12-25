@@ -45,7 +45,7 @@ cargo run --release -- best-rule dice --games 200000 --out results/best-rule
 ```
 
 `best-rule` looks for the stopping scores that lose least to perfect play. It works out win rates exactly,
-then checks the winner by simulation. This takes a few minutes, or around half an hour with `--stealing`.
+then checks the winner by simulation. This takes a few minutes, or about 40 minutes with `--stealing`.
 
 Results go into a new folder, and existing results are never overwritten:
 
