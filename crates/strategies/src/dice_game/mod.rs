@@ -1,10 +1,19 @@
 //! Bots for Dice.
 
+mod exact;
 mod groups;
+mod optimal;
 mod policy;
 mod solver;
 mod threshold;
 
+pub use exact::{cost, exact_win_rate};
+pub use optimal::Optimal;
 pub use policy::{DiceGamePolicy, PolicyBot};
 pub use solver::{Solution, TurnTable, solve};
 pub use threshold::{KeepRule, Threshold};
+
+/// Points counted in steps of 50, which every score is a multiple of.
+fn steps(points: u32) -> usize {
+    (points / gf_games::dice_game::POINT_STEP) as usize
+}

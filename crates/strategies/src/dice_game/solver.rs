@@ -1,9 +1,11 @@
 use std::sync::OnceLock;
 
-use gf_games::dice_game::{DiceGame, DiceGameSettings, Keep, POINT_STEP, SettingsError, Then};
+use gf_games::dice_game::{DiceGame, DiceGameSettings, Keep, SettingsError, Then};
 use rayon::prelude::*;
 
+use super::exact::Habits;
 use super::groups::{Group, groups};
+use super::steps;
 
 /// A value that moves less than this in a round has settled.
 const SETTLED: f64 = 1e-13;
@@ -19,6 +21,8 @@ pub struct Solution {
     starts: Vec<f64>,
     /// Filled in as they are asked for.
     turns: Vec<OnceLock<TurnTable>>,
+    /// How perfect play's turns end, for pricing other policies against it.
+    pub(super) habits: OnceLock<Habits>,
 }
 
 /// Works out perfect play. With the default settings this keeps every core busy for a while.
@@ -52,6 +56,7 @@ pub fn solve(settings: &DiceGameSettings) -> Result<Solution, SettingsError> {
         target,
         starts,
         turns: (0..target * target).map(|_| OnceLock::new()).collect(),
+        habits: OnceLock::new(),
     })
 }
 
@@ -240,8 +245,4 @@ impl TurnTable {
         }
         best
     }
-}
-
-fn steps(points: u32) -> usize {
-    (points / POINT_STEP) as usize
 }

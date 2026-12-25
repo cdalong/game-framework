@@ -15,6 +15,12 @@ pub trait DiceGamePolicy: Sync {
         turn_points: u32,
         keeps: &[Keep],
     ) -> (usize, Then);
+
+    /// Whether the choice can depend on the opponent's score. Saying no when it can't makes
+    /// exact win rates much quicker to work out.
+    fn watches_opponent(&self) -> bool {
+        true
+    }
 }
 
 /// Plays a policy as a [`Strategy`]. `settings` must match the game being played.

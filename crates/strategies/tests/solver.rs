@@ -1,16 +1,21 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use gf_components::dice::all_rolls;
-use gf_core::{Game, GameSeed, Turn};
-use gf_games::dice_game::{DiceGame, DiceGameSettings, DiceGameState, SettingsError, keeps};
-use gf_strategies::dice_game::{Solution, solve};
+use gf_core::{Game, GameSeed, Strategy, Turn, play};
+use gf_games::dice_game::{
+    DiceGame, DiceGameSettings, DiceGameState, Keep, SettingsError, Then, keeps,
+};
+use gf_strategies::dice_game::{
+    DiceGamePolicy, KeepRule, Optimal, PolicyBot, Solution, Threshold, cost, exact_win_rate, solve,
+};
 use rand::RngExt;
+use rayon::prelude::*;
 
 /// Solved once and shared, because it takes a while.
-fn default_solution() -> &'static Solution {
-    static SOLUTION: OnceLock<Solution> = OnceLock::new();
-    SOLUTION.get_or_init(|| solve(&DiceGameSettings::default()).unwrap())
+fn default_solution() -> &'static Arc<Solution> {
+    static SOLUTION: OnceLock<Arc<Solution>> = OnceLock::new();
+    SOLUTION.get_or_init(|| Arc::new(solve(&DiceGameSettings::default()).unwrap()))
 }
 
 #[test]
@@ -221,4 +226,159 @@ fn bad_settings_rejected() {
         error,
         SettingsError::NotAMultiple { value: 10_025, .. }
     ));
+}
+
+fn threshold(aggression: f64, keep: KeepRule) -> Threshold {
+    Threshold {
+        keep,
+        ..Threshold::default_rule().with_aggression(aggression)
+    }
+}
+
+/// Plays many games and returns the share won by `first`, who always goes first.
+fn simulated_rate(
+    games: u64,
+    run: u64,
+    first: impl DiceGamePolicy + Clone + Send + 'static,
+    second: impl DiceGamePolicy + Clone + Send + 'static,
+) -> f64 {
+    let settings = DiceGameSettings::default();
+    let game = DiceGame::new(settings).unwrap();
+    let won: f64 = (0..games)
+        .into_par_iter()
+        .map(|index| {
+            let mut players: [Box<dyn Strategy<DiceGame>>; 2] = [
+                Box::new(PolicyBot {
+                    policy: first.clone(),
+                    settings,
+                }),
+                Box::new(PolicyBot {
+                    policy: second.clone(),
+                    settings,
+                }),
+            ];
+            let seed = GameSeed { run, game: index };
+            let report = play(&game, &mut players, seed, 2_000, &mut ()).unwrap();
+            report.result.expect("finished")[0]
+        })
+        .sum();
+    won / games as f64
+}
+
+fn within_4_standard_errors(simulated: f64, exact: f64, games: u64) {
+    let error = (exact * (1.0 - exact) / games as f64).sqrt();
+    assert!(
+        (simulated - exact).abs() < 4.0 * error,
+        "simulated {simulated}, exact {exact}"
+    );
+}
+
+#[test]
+fn optimal_against_itself() {
+    let optimal = Optimal(Arc::clone(default_solution()));
+    let rate = exact_win_rate(&DiceGameSettings::default(), &optimal, &optimal);
+    assert!((rate - 0.5).abs() < 1e-9, "{rate}");
+}
+
+#[test]
+fn first_player_rate_matches_simulation() {
+    let solution = default_solution();
+    let optimal = Optimal(Arc::clone(solution));
+    let simulated = simulated_rate(200_000, 21, optimal.clone(), optimal);
+    within_4_standard_errors(simulated, solution.first_player_win(), 200_000);
+}
+
+#[test]
+fn exact_matches_simulation() {
+    let optimal = Optimal(Arc::clone(default_solution()));
+    let rule = threshold(1.0, KeepRule::All);
+    let exact = exact_win_rate(&DiceGameSettings::default(), &rule, &optimal);
+    let going_first = simulated_rate(100_000, 22, rule, optimal.clone());
+    let going_second = 1.0 - simulated_rate(100_000, 23, optimal, rule);
+    within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
+}
+
+#[test]
+fn exact_rates_of_two_simple_rules_match_simulation() {
+    let (bold, careful) = (
+        threshold(1.5, KeepRule::Fewest),
+        threshold(0.5, KeepRule::All),
+    );
+    let exact = exact_win_rate(&DiceGameSettings::default(), &bold, &careful);
+    let going_first = simulated_rate(100_000, 24, bold, careful);
+    let going_second = 1.0 - simulated_rate(100_000, 25, careful, bold);
+    within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
+    let other_way = exact_win_rate(&DiceGameSettings::default(), &careful, &bold);
+    assert!((exact + other_way - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn nothing_beats_optimal() {
+    let solution = default_solution();
+    for keep in [KeepRule::All, KeepRule::Fewest] {
+        for step in 0..=12 {
+            let aggression = f64::from(step) * 0.25;
+            let cost = cost(solution, &threshold(aggression, keep));
+            assert!(
+                (-1e-9..=0.5).contains(&cost),
+                "{aggression} {keep:?}: {cost}"
+            );
+        }
+    }
+}
+
+/// Never banks unless it must, so it can't finish a game.
+struct NeverBanks;
+
+impl DiceGamePolicy for NeverBanks {
+    fn decide(
+        &self,
+        s: &DiceGameSettings,
+        me: u32,
+        _: u32,
+        turn_points: u32,
+        keeps: &[Keep],
+    ) -> (usize, Then) {
+        let safe = |k: &Keep| me + turn_points + k.points <= s.target;
+        match keeps.iter().position(safe) {
+            Some(index) => (index, Then::Roll),
+            None => (0, Then::Bank),
+        }
+    }
+}
+
+#[test]
+fn a_game_that_cannot_end_is_shared() {
+    let settings = DiceGameSettings::default();
+    assert_eq!(exact_win_rate(&settings, &NeverBanks, &NeverBanks), 0.5);
+    let losing = exact_win_rate(&settings, &NeverBanks, &threshold(1.0, KeepRule::All));
+    assert!(losing.abs() < 1e-9, "{losing}");
+}
+
+/// The default rule, but it stops at anything once the opponent is one good turn from winning.
+struct Nervous;
+
+impl DiceGamePolicy for Nervous {
+    fn decide(
+        &self,
+        s: &DiceGameSettings,
+        me: u32,
+        opponent: u32,
+        turn_points: u32,
+        keeps: &[Keep],
+    ) -> (usize, Then) {
+        let aggression = if opponent >= 9_000 { 0.0 } else { 1.0 };
+        threshold(aggression, KeepRule::All).decide(s, me, opponent, turn_points, keeps)
+    }
+}
+
+#[test]
+fn a_policy_may_react_to_the_opponents_score() {
+    let settings = DiceGameSettings::default();
+    let steady = threshold(1.0, KeepRule::All);
+    let rate = exact_win_rate(&settings, &Nervous, &steady);
+    assert!(
+        (rate - 0.5).abs() > 1e-4,
+        "the reaction made no difference: {rate}"
+    );
 }

@@ -78,4 +78,8 @@ impl DiceGamePolicy for Threshold {
         };
         (kept.map_or(richest, |(index, _)| index), Then::Roll)
     }
+
+    fn watches_opponent(&self) -> bool {
+        false
+    }
 }
