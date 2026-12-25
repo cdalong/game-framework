@@ -1,5 +1,6 @@
 //! The `gf` command.
 
+mod experiment;
 mod spec;
 mod transcript;
 
@@ -11,6 +12,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use gf_core::{GameSeed, play};
 use gf_games::dice_game::{DiceGame, DiceGameSettings};
 
+use experiment::{MatchArgs, SweepArgs, match_dice, sweep_dice};
 use spec::{parse_strategy, split_players};
 use transcript::Transcript;
 
@@ -37,6 +39,18 @@ enum Command {
         #[arg(long, default_value_t = 1)]
         seed: u64,
     },
+    /// Play many games between strategies and record who wins.
+    Match {
+        game: GameName,
+        #[command(flatten)]
+        args: MatchArgs,
+    },
+    /// Try a range of settings against a baseline to find the best.
+    Sweep {
+        game: GameName,
+        #[command(flatten)]
+        args: SweepArgs,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -52,6 +66,14 @@ fn main() -> ExitCode {
             players,
             seed,
         } => play_dice(&players, seed),
+        Command::Match {
+            game: GameName::Dice,
+            args,
+        } => match_dice(&args),
+        Command::Sweep {
+            game: GameName::Dice,
+            args,
+        } => sweep_dice(&args),
     };
     match result.and_then(|text| print(&text)) {
         Ok(()) => ExitCode::SUCCESS,

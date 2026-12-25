@@ -538,11 +538,16 @@ dependencies = [
 name = "gf-cli"
 version = "0.1.0"
 dependencies = [
+ "arrow",
  "clap",
  "gf-components",
  "gf-core",
+ "gf-experiments",
  "gf-games",
  "gf-strategies",
+ "parquet",
+ "serde_json",
+ "tempfile",
  "thiserror",
 ]
 
