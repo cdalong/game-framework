@@ -47,6 +47,7 @@ fn a_rule_can_hold_commas() {
 
     // The same settings as threshold:1.0, so the game is the same apart from the name.
     let named = text(&play("threshold:1.0,random", "42").stdout);
+    assert!(named.contains("Winner: "), "{named}");
     assert_eq!(
         text(&spelled_out.stdout).replace(rule, "threshold:1.0"),
         named
@@ -85,4 +86,30 @@ fn a_game_that_never_ends_is_stopped() {
     let printed = text(&output.stdout);
     let last = printed.lines().last().unwrap();
     assert_eq!(last, "Unfinished: stopped after 2000 choices");
+}
+
+#[test]
+fn the_winner_is_the_player_on_the_target() {
+    let mut winners = Vec::new();
+    for seed in ["1", "2", "3", "4", "5", "6"] {
+        let printed = text(&play("threshold:1.0,threshold:0.5", seed).stdout);
+        let lines: Vec<&str> = printed.lines().collect();
+        let [.., last_choice, "", score, winner] = lines[..] else {
+            panic!("unexpected ending:\n{printed}");
+        };
+        let (seat, name) = if score.starts_with("Final score: P1 10000, ") {
+            ("P1", "threshold:1.0")
+        } else {
+            assert!(score.ends_with(", P2 10000"), "{score}");
+            ("P2", "threshold:0.5")
+        };
+        assert!(last_choice.starts_with(seat), "{last_choice}");
+        assert!(last_choice.ends_with("| bank -> 10000"), "{last_choice}");
+        assert_eq!(winner, format!("Winner: {seat} ({name})"));
+        winners.push(seat);
+    }
+    assert!(
+        winners.contains(&"P1") && winners.contains(&"P2"),
+        "{winners:?}"
+    );
 }

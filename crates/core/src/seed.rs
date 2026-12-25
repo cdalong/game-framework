@@ -34,3 +34,26 @@ impl GameSeed {
         rng
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use rand::Rng;
+
+    use super::*;
+
+    /// If two generators shared a stream, a strategy could see the dice before they are rolled.
+    #[test]
+    fn every_generator_is_separate() {
+        let mut first_draws = HashSet::new();
+        for game in 0..3 {
+            let seed = GameSeed { run: 9, game };
+            first_draws.insert(seed.chance_rng().next_u64());
+            for seat in 0..63 {
+                first_draws.insert(seed.strategy_rng(seat).next_u64());
+            }
+        }
+        assert_eq!(first_draws.len(), 3 * 64);
+    }
+}
