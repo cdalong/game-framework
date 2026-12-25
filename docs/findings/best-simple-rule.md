@@ -57,6 +57,19 @@ when both players have 3,000:
   turn banked rises from about 660 points to about 765. They also bank with three or more dice left less often.
 - **Never stealing is expensive.** The default rule costs 22.7% instead of 14.3% if it always turns the offer down.
 
+## With a strict finish
+
+With `--strict-finish`, a roll loses the turn if all its scoring dice together would go past 10,000.
+
+| Rule | Stop at, with 1 to 6 dice left | Cost | Win rate |
+|---|---|---|---|
+| Best found | 300, 300, 500, 1,000, 2,700, 5,100 | 16.97% | 33.03% |
+| Default | 300, 250, 400, 1,000, 2,000, 10,000 | 17.19% | 32.81% |
+
+Simple rules lose a little more here, and they don't aim for a good score to finish from. [9,800 is the
+best one](stopping-short.md). Between two perfect players, the first wins 52.3%. In 200,000 simulated games
+each, the best rule won 32.9% (32.7% to 33.1%) and the default 32.8% (32.5% to 33.0%).
+
 ## What this doesn't show
 
 - The search changes one score at a time, so a better mix of scores could exist. Without stealing, three
@@ -69,6 +82,7 @@ when both players have 3,000:
 ```sh
 cargo run --release -- best-rule dice --games 200000 --seed 1 --out results/best-rule
 cargo run --release -- best-rule dice --stealing --games 200000 --seed 1 --out results/best-rule-stealing
+cargo run --release -- best-rule dice --strict-finish --games 200000 --seed 1 --out results/best-rule-strict
 ```
 
-On four cores the first takes a few minutes and the second about 40. Both always give the same numbers.
+On four cores each takes a few minutes, except about 40 with `--stealing`. They always give the same numbers.
