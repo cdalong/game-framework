@@ -28,7 +28,7 @@ impl Threshold {
         Self {
             stop_at: [300, 250, 400, 1_000, 2_000, 10_000],
             keep: KeepRule::All,
-            steal_at: [2_000, 750, 550, 400, 250, 50],
+            steal_at: [1_000, 750, 550, 400, 250, 50],
         }
     }
 

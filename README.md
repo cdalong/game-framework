@@ -23,6 +23,12 @@ This prints one line per roll and ends with the winner. The same seed always giv
 | `threshold:<aggression>` | Banks once the turn is worth enough for the dice left. `1.0` is the default, higher takes more risk, and `0` banks at the first chance |
 | `threshold:<aggression>:fewest` | The same, but sets aside as few dice as possible before rolling again |
 | `rule:<six scores>:<all\|fewest>` | Your own scores to stop at, with 1 to 6 dice left. `rule:300,250,400,1000,2000,10000:all` is the default rule |
+| `rule:<six scores>:<all\|fewest>:<six scores>` | The same, plus the points worth stealing with 1 to 6 dice |
+| `optimal` | Perfect play. It is worked out first, which takes about 10 seconds on four cores |
+
+House rules are options on every command: `--dice`, `--entry`, `--target`, `--straight` and `--stealing`. With
+`--stealing`, a player on the board may carry on from the points and dice their opponent just banked.
+The opponent keeps their points either way.
 
 ## Compare strategies
 
@@ -34,6 +40,13 @@ cargo run --release -- sweep dice --aggression 0:3:0.25 --baseline threshold:1.0
 `match` plays many games between two strategies. `sweep` tries a range of aggression settings against a
 baseline, then tests the best few again on fresh seeds. Both print win rates with 95% confidence intervals.
 
+```sh
+cargo run --release -- best-rule dice --games 200000 --out results/best-rule
+```
+
+`best-rule` looks for the stopping scores that lose least to perfect play. It works out win rates exactly,
+then checks the winner by simulation. This takes a few minutes, or around half an hour with `--stealing`.
+
 Results go into a new folder, and existing results are never overwritten:
 
 | File | Holds |
@@ -41,14 +54,19 @@ Results go into a new folder, and existing results are never overwritten:
 | `run.json` | The settings, seed, command and code version |
 | `rates.parquet` | A win rate for each strategy in each match |
 | `summary.parquet` | The result of every game, one row per seat |
+| `rules.json` | The rules that `best-rule` found, and what each costs |
 | `decisions.parquet` | Every choice made, with `match --decisions` |
 | `replays/` | Whole games step by step, with `match --replays <number>` |
 
-First finding: [rolling more aggressively doesn't help](docs/findings/aggression.md).
+Findings so far:
+
+- [Rolling more aggressively doesn't help](docs/findings/aggression.md).
+- [Even the best simple rule loses about two games in three to perfect play](docs/findings/best-simple-rule.md).
 
 ## Charts
 
-Charts are drawn in Python, which needs [uv](https://docs.astral.sh/uv/). After running the sweep above:
+Charts are drawn in Python, which needs [uv](https://docs.astral.sh/uv/). After running the sweeps
+listed in the notebook:
 
 ```sh
 cd analysis
@@ -64,7 +82,7 @@ Each crate may use only the ones above it. `analysis` holds the Python.
 | `crates/core` | What a game and a strategy must provide, seeded randomness, and the runner that plays one game |
 | `crates/components` | Parts that games share, such as dice |
 | `crates/games` | The rules of each game, and nothing else |
-| `crates/strategies` | Bots |
+| `crates/strategies` | Bots, the exact solver for Dice and the search for the best simple rule |
 | `crates/experiments` | Many games at once, win rates, sweeps and recording |
 | `crates/cli` | The `gf` command |
 

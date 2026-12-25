@@ -336,6 +336,10 @@ The top settings are re-tested against the baseline with run seed + 1, then play
 
 ## Step 3: Perfect play
 
+Built with two changes. The owner added the stealing rule on 2026-12-25, so the solver, the exact costs and
+the search also handle it (`strategies/src/dice_game/stealing.rs`). And the pairs are solved with a secant
+search rather than plain iteration, which needs far fewer passes.
+
 ### Task 11: Solver
 
 **Files:** Create `crates/strategies/src/dice_game/solver.rs`. Test: `crates/strategies/tests/solver.rs`.

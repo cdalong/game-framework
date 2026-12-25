@@ -83,6 +83,24 @@ def test_the_title_names_the_baseline(tmp_path):
     assert "random" in figure.axes[0].get_title(loc="left")
 
 
+def test_sweeps_against_different_baselines_share_a_chart(tmp_path):
+    folders = []
+    for name, baseline, rows in [("a", "threshold:1.0", ROWS), ("b", "optimal", ROWS[:2])]:
+        folder = tmp_path / name
+        folder.mkdir()
+        write_rates(folder, rows, baseline=baseline)
+        folders.append(folder)
+    axes = aggression_chart(*folders).axes[0]
+
+    default, optimal = (points(axes, f"Against {name}") for name in ["threshold:1.0", "optimal"])
+    assert default.get_offsets().tolist() == [[0, 25], [1.5, 50]]
+    assert optimal.get_offsets().tolist() == [[0, 25], [1.5, 50]]
+    assert default.get_edgecolor().tolist() != optimal.get_edgecolor().tolist()
+    labels = [text.get_text() for text in axes.get_legend().get_texts()]
+    assert sorted(labels) == sorted(set(labels)), "nothing is listed twice"
+    assert axes.get_title(loc="left") == "Win rate by aggression"
+
+
 def test_a_reliable_sweep_has_no_note_about_unreliable_points(tmp_path):
     write_rates(tmp_path, ROWS[:2])
     legend = aggression_chart(tmp_path).axes[0].get_legend()

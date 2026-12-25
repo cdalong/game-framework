@@ -37,6 +37,17 @@ fn steal_scores_are_improved_too() {
     let (rule, improved) = improve_rule(&solution, &start);
     assert!(improved < cost(&solution, &start));
     assert_ne!(rule.steal_at, start.steal_at);
+    for index in 0..12 {
+        for change in [-50, 50] {
+            let mut other = rule;
+            let score = match index {
+                0..6 => &mut other.stop_at[index],
+                _ => &mut other.steal_at[index - 6],
+            };
+            *score = score.saturating_add_signed(change);
+            assert!(cost(&solution, &other) >= improved, "{other:?}");
+        }
+    }
     let (without, _) = improve_rule(small_game(), &start);
     assert_eq!(without.steal_at, start.steal_at, "they mean nothing here");
 }

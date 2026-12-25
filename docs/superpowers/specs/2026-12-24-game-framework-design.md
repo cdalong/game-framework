@@ -171,11 +171,20 @@ Two players, six dice. Every row is a setting; these are the defaults.
 | All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
 | Winning | exactly 10,000 | `cdalong/dice` |
 | Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
-| Stealing | not in the first version | **(call)**; unused in `cdalong/dice` |
+| Stealing | off | chosen by the owner on 2026-12-25; unused in `cdalong/dice` |
 
 A turn: roll; if nothing scores, the turn ends with no points. Otherwise the player keeps any non-empty
 set of dice in which every die scores, then banks or rolls the rest. Banking is illegal until the
 player is on the board or this turn reaches the entry score. Points add up only within the turn.
+
+With stealing on, a player who banks keeps the points, and the next player may take over the turn: they roll
+the dice left over, with the banked points counted in their own turn. If nothing scores they lose those
+points and the banker still has them. Otherwise they start fresh with six dice.
+
+- Only a player who is already on the board may steal.
+- **(call)** If every die had scored, all six are offered.
+- **(call)** Nothing is offered when the points would already take the player to 10,000 or past it.
+- **(call)** A turn that began with a steal can itself be stolen.
 
 Only the exact-10,000 finish is built first. "First past 10,000, then one last turn each" is a later setting.
 
@@ -189,6 +198,7 @@ Only the exact-10,000 finish is built first. "First past 10,000, then one last t
     10,000 if a smaller legal choice exists. Without this, results would mostly measure poor endgames.
   - Step 2 sweeps aggression over one default set of stopping scores, chosen by the builder and recorded
     with the results. Step 3 searches all the stopping scores and both keep rules for the best simple rule.
+  - With stealing on, it steals when the points on offer reach a set score for the number of dice.
 - **Optimal:** reads the solver's table.
 
 ### Solver
@@ -198,7 +208,8 @@ points, dice to roll). Scores move in steps of 50, and being on the board is imp
 score, giving at most tens of millions of positions.
 
 Banking always raises a score, so score pairs can be solved from high to low. The one loop is both
-players repeatedly scoring nothing, which is solved by iterating within that pair.
+players repeatedly scoring nothing, which is solved by iterating within that pair. Stealing doesn't add
+another loop, because an offer only follows a bank.
 The solver is specific to Dice and lives in `strategies`. It uses the same rules code and `outcomes` as simulation, so the two cannot drift apart.
 
 A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.

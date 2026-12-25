@@ -36,7 +36,7 @@ impl DiceGame {
             s.scores[s.current] = score;
         }
         self.pass_turn(s);
-        if scored && score < self.settings.target {
+        if score < self.settings.target {
             s.offer = self.offer(s, turn_total, dice_left);
         }
     }

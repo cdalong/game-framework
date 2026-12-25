@@ -25,7 +25,7 @@ pub fn best_rule(solution: &Arc<Solution>, starts: &[Threshold]) -> (Threshold, 
 /// smallest gain is real. A different start can lead to a different result.
 ///
 /// With stealing on this also adjusts the scores to steal at. Each cost is then far slower to
-/// work out, so it looks less far.
+/// work out, so it looks less far, and carries on in larger steps when that pays off.
 pub fn improve_rule(solution: &Arc<Solution>, start: &Threshold) -> (Threshold, f64) {
     let stealing = solution.settings().stealing;
     if !stealing {
@@ -61,6 +61,18 @@ pub fn improve_rule(solution: &Arc<Solution>, start: &Threshold) -> (Threshold, 
                 if candidate.1 < best.1 {
                     best = candidate;
                 }
+            }
+            let mut change = i64::from(*score(&mut best.0, index)) - i64::from(current);
+            while stealing && change != 0 {
+                change *= 2;
+                let mut further = best.0;
+                let new = i64::from(*score(&mut further, index)) + change;
+                *score(&mut further, index) = new.max(0) as u32;
+                let further = price(further);
+                if further.1 >= best.1 {
+                    break;
+                }
+                best = further;
             }
         }
         if best.1 >= before {
