@@ -12,6 +12,9 @@ pub struct DiceGameSettings {
     pub target: u32,
     /// Points for 1-2-3-4-5-6 in one roll, or 0 to leave the straight out.
     pub straight: u32,
+    /// Whether a player on the board may carry on from what their opponent just banked, starting
+    /// with the same points and the dice that were left.
+    pub stealing: bool,
 }
 
 impl Default for DiceGameSettings {
@@ -21,6 +24,7 @@ impl Default for DiceGameSettings {
             entry: 1_000,
             target: 10_000,
             straight: 1_500,
+            stealing: false,
         }
     }
 }

@@ -102,6 +102,20 @@ fn best_rule_reports_costs_and_confirms_them() {
 }
 
 #[test]
+fn best_rule_works_with_stealing() {
+    let out = tempfile::tempdir().unwrap();
+    let args = format!("best-rule dice --games 20000 --stealing {SMALL}");
+    let printed = succeed(&args, Some(out.path()));
+    // One start, because each cost takes far longer to work out, and then the winner.
+    assert_eq!(printed.matches("costs").count(), 3, "{printed}");
+    let best = percent(&printed, "Best rule");
+    assert!(best < percent(&printed, "Default rule"), "{printed}");
+    let after = printed.split("Simulated").nth(1).expect("a simulation");
+    let simulated = percent(after, "rule:");
+    assert!((50.0 - simulated - best).abs() < 1.5, "{printed}");
+}
+
+#[test]
 fn first_player_advantage_is_reported() {
     let out = tempfile::tempdir().unwrap();
     let printed = succeed(

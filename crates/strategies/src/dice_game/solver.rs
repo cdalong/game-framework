@@ -34,88 +34,103 @@ pub fn solve(settings: &DiceGameSettings) -> Result<Solution, SettingsError> {
     DiceGame::new(*settings)?;
     let groups = groups(settings);
     let target = steps(settings.target);
-    let mut starts = vec![0.5; target * target];
+    let mut solution = Solution {
+        settings: *settings,
+        groups,
+        target,
+        starts: vec![0.5; target * target],
+        turns: (0..target * target).map(|_| OnceLock::new()).collect(),
+        habits: OnceLock::new(),
+    };
     for total in (0..=2 * (target - 1)).rev() {
         let lowest = total.saturating_sub(target - 1);
         let solved: Vec<_> = (lowest..=total / 2)
             .into_par_iter()
-            .map(|low| {
-                let (a, b) = (low, total - low);
-                let (for_a, for_b) = solve_pair(settings, &groups, &starts, a, b);
-                (a, b, for_a, for_b)
-            })
+            .map(|low| (low, solution.solve_pair(low, total - low)))
             .collect();
-        for (a, b, for_a, for_b) in solved {
-            starts[a * target + b] = for_a;
-            starts[b * target + a] = for_b;
+        for (low, (for_low, for_high)) in solved {
+            let high = total - low;
+            solution.starts[low * target + high] = for_low;
+            solution.starts[high * target + low] = for_high;
+        }
+        if settings.stealing {
+            // Pairs still to come need these, to know what an offer is worth to the opponent.
+            (lowest..=total.min(target - 1))
+                .into_par_iter()
+                .for_each(|me| {
+                    solution.turn_at(me, total - me);
+                });
         }
     }
-    Ok(Solution {
-        settings: *settings,
-        groups,
-        target,
-        starts,
-        turns: (0..target * target).map(|_| OnceLock::new()).collect(),
-        habits: OnceLock::new(),
-    })
+    Ok(solution)
 }
 
-fn solve_pair(
-    settings: &DiceGameSettings,
-    groups: &[Vec<Group>],
-    starts: &[f64],
-    a: usize,
-    b: usize,
-) -> (f64, f64) {
-    let bank_a = bank_values(settings, starts, a, b);
-    let bank_b = bank_values(settings, starts, b, a);
-    let start =
-        |bank: &[f64], nothing| TurnTable::new(settings, groups, bank.to_vec(), nothing).start();
-    // Guess `b`'s value, work out `a`'s from it, then `b`'s again. The right guess comes back
-    // unchanged. How far it moves is close to a straight line in the guess, so each new guess is
-    // where the line through the last two reaches zero.
-    let round = |guess: f64| {
-        let for_a = start(&bank_a, 1.0 - guess);
-        (for_a, start(&bank_b, 1.0 - for_a) - guess)
-    };
-    // Start from the value one step away, which is already solved and close.
-    let target = steps(settings.target);
-    let mut guess = if a + 1 < target {
-        starts[b * target + a + 1]
-    } else {
-        0.5
-    };
-    let (mut for_a, mut moved) = round(guess);
-    let mut next = guess + moved;
-    while moved.abs() >= SETTLED {
-        let (last_guess, last_moved) = (guess, moved);
-        guess = next;
-        (for_a, moved) = round(guess);
-        let slope = (moved - last_moved) / (guess - last_guess);
-        // The slope is always below zero. Rounding can hide that only once the guess has settled.
-        next = guess + if slope < 0.0 { -moved / slope } else { moved };
+impl Solution {
+    /// The value of starting a turn, for a player on `a` facing `b` and for one on `b` facing `a`.
+    fn solve_pair(&self, a: usize, b: usize) -> (f64, f64) {
+        let bank_a = self.bank_values(a, b);
+        let bank_b = self.bank_values(b, a);
+        let start = |bank: &[[f64; 6]], nothing| {
+            TurnTable::new(&self.settings, &self.groups, bank.to_vec(), nothing).start()
+        };
+        // Guess `b`'s value, work out `a`'s from it, then `b`'s again. The right guess comes back
+        // unchanged. How far it moves is close to a straight line in the guess, so each new guess is
+        // where the line through the last two reaches zero.
+        let round = |guess: f64| {
+            let for_a = start(&bank_a, 1.0 - guess);
+            (for_a, start(&bank_b, 1.0 - for_a) - guess)
+        };
+        // Start from the value one step away, which is already solved and close.
+        let target = self.target;
+        let mut guess = if a + 1 < target {
+            self.starts[b * target + a + 1]
+        } else {
+            0.5
+        };
+        let (mut for_a, mut moved) = round(guess);
+        let mut next = guess + moved;
+        while moved.abs() >= SETTLED {
+            let (last_guess, last_moved) = (guess, moved);
+            guess = next;
+            (for_a, moved) = round(guess);
+            let slope = (moved - last_moved) / (guess - last_guess);
+            // The slope is always below zero. Rounding can hide that only once the guess has settled.
+            next = guess + if slope < 0.0 { -moved / slope } else { moved };
+        }
+        (for_a, guess)
     }
-    (for_a, guess)
+
+    /// What banking is worth by turn total, up to the total that wins, and by dice left less one.
+    /// Zero where it isn't allowed, which is never better than rolling.
+    fn bank_values(&self, me: usize, opponent: usize) -> Vec<[f64; 6]> {
+        let entry = steps(self.settings.entry);
+        let fresh = &self.starts[opponent * self.target..][..self.target];
+        (0..=self.target - me)
+            .map(|turn| match me + turn {
+                _ if me == 0 && turn < entry => [0.0; 6],
+                score if score == self.target => [1.0; 6],
+                score if self.settings.stealing && offered(self.target, opponent, turn) => {
+                    let stolen = &self.turn_at(opponent, score).rolls[turn];
+                    stolen.map(|stolen| 1.0 - f64::max(stolen, fresh[score]))
+                }
+                score => [1.0 - fresh[score]; 6],
+            })
+            .collect()
+    }
+
+    fn turn_at(&self, me: usize, opponent: usize) -> &TurnTable {
+        self.turns[me * self.target + opponent].get_or_init(|| {
+            let nothing = 1.0 - self.starts[opponent * self.target + me];
+            let bank = self.bank_values(me, opponent);
+            TurnTable::new(&self.settings, &self.groups, bank, nothing)
+        })
+    }
 }
 
-/// What banking is worth by turn total, up to the total that wins. Zero where it isn't allowed,
-/// which is never better than rolling.
-fn bank_values(
-    settings: &DiceGameSettings,
-    starts: &[f64],
-    me: usize,
-    opponent: usize,
-) -> Vec<f64> {
-    let target = steps(settings.target);
-    let entry = steps(settings.entry);
-    let row = &starts[opponent * target..][..target];
-    (0..=target - me)
-        .map(|turn| match me + turn {
-            _ if me == 0 && turn < entry => 0.0,
-            score if score == target => 1.0,
-            score => 1.0 - row[score],
-        })
-        .collect()
+/// Whether the rules let a player on `score` steal a turn of `points`. All are in steps. A turn of
+/// no points can't be banked, so there is never one to steal.
+pub(super) fn offered(target: usize, score: usize, points: usize) -> bool {
+    score > 0 && points > 0 && score + points < target
 }
 
 impl Solution {
@@ -135,11 +150,7 @@ impl Solution {
 
     /// Everything about a turn taken at these scores.
     pub fn turn(&self, me: u32, opponent: u32) -> &TurnTable {
-        self.turns[self.index(me, opponent)].get_or_init(|| {
-            let bank = bank_values(&self.settings, &self.starts, steps(me), steps(opponent));
-            let nothing = 1.0 - self.start_value(opponent, me);
-            TurnTable::new(&self.settings, &self.groups, bank, nothing)
-        })
+        self.turn_at(steps(me), steps(opponent))
     }
 
     fn index(&self, me: u32, opponent: u32) -> usize {
@@ -156,8 +167,8 @@ impl Solution {
 pub struct TurnTable {
     /// Values before rolling, by turn total and then by dice less one.
     rolls: Vec<[f64; 6]>,
-    /// Values of banking, by turn total.
-    bank: Vec<f64>,
+    /// Values of banking, by turn total and then by dice left less one.
+    bank: Vec<[f64; 6]>,
     /// The lowest turn total that may be banked.
     first_bank: usize,
     /// The value of a turn that scores nothing.
@@ -169,7 +180,7 @@ impl TurnTable {
     fn new(
         settings: &DiceGameSettings,
         groups: &[Vec<Group>],
-        bank: Vec<f64>,
+        bank: Vec<[f64; 6]>,
         nothing: f64,
     ) -> Self {
         let on_board = bank.len() <= steps(settings.target);
@@ -199,7 +210,7 @@ impl TurnTable {
                     value += group.probability * best;
                 }
                 table.rolls[turn][dice] = value;
-                ready[turn][dice] = f64::max(value, table.bank[turn]);
+                ready[turn][dice] = f64::max(value, table.bank[turn][dice]);
             }
         }
         table
@@ -213,7 +224,7 @@ impl TurnTable {
         let turn = turn + steps(keep.points);
         match then {
             _ if turn >= self.bank.len() => self.nothing,
-            Then::Bank => self.bank[turn],
+            Then::Bank => self.bank[turn][usize::from(keep.next_dice) - 1],
             Then::Roll => self.rolls[turn][usize::from(keep.next_dice) - 1],
         }
     }

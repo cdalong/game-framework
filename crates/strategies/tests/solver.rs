@@ -4,7 +4,7 @@ use std::sync::{Arc, OnceLock};
 use gf_components::dice::all_rolls;
 use gf_core::{Game, GameSeed, Strategy, Turn, play};
 use gf_games::dice_game::{
-    DiceGame, DiceGameSettings, DiceGameState, Keep, SettingsError, Then, keeps,
+    DiceGame, DiceGameSettings, DiceGameState, Keep, Offer, SettingsError, Then, keeps,
 };
 use gf_strategies::dice_game::{
     DiceGamePolicy, KeepRule, Optimal, PolicyBot, Solution, Threshold, cost, exact_win_rate, solve,
@@ -18,6 +18,18 @@ fn default_solution() -> &'static Arc<Solution> {
     SOLUTION.get_or_init(|| Arc::new(solve(&DiceGameSettings::default()).unwrap()))
 }
 
+fn stealing_solution() -> &'static Arc<Solution> {
+    static SOLUTION: OnceLock<Arc<Solution>> = OnceLock::new();
+    SOLUTION.get_or_init(|| Arc::new(solve(&stealing()).unwrap()))
+}
+
+fn stealing() -> DiceGameSettings {
+    DiceGameSettings {
+        stealing: true,
+        ..DiceGameSettings::default()
+    }
+}
+
 #[test]
 fn one_five_needed() {
     // At 9,950 each only a single 5 wins, and any roll with a 5 in it offers one.
@@ -26,11 +38,11 @@ fn one_five_needed() {
     assert!((value - 1.0 / (2.0 - p)).abs() < 1e-9, "{value}");
 }
 
-/// A position between rolls: scores, whose turn, turn points and dice.
-type Position = ([u32; 2], usize, u32, u8);
+/// A position between rolls: scores, whose turn, turn points, dice and any offer to steal.
+type Position = ([u32; 2], usize, u32, u8, Option<Offer>);
 
 fn position(s: &DiceGameState) -> Position {
-    (s.scores, s.current, s.turn_points, s.dice)
+    (s.scores, s.current, s.turn_points, s.dice, s.offer)
 }
 
 /// Where a chance event leads: its probability, and the positions the player can choose between.
@@ -47,9 +59,19 @@ fn solve_simply(game: &DiceGame) -> HashMap<Position, f64> {
             continue;
         }
         let mut found = Vec::new();
-        for (outcome, p) in game.outcomes(&state).unwrap() {
-            let mut rolled = state.clone();
-            game.resolve(&mut rolled, &outcome);
+        // An offer to steal is a choice with no roll before it.
+        let rolls = if state.offer.is_some() {
+            vec![(state.clone(), 1.0)]
+        } else {
+            let outcomes = game.outcomes(&state).unwrap().into_iter();
+            let resolve = |(outcome, p)| {
+                let mut rolled = state.clone();
+                game.resolve(&mut rolled, &outcome);
+                (rolled, p)
+            };
+            outcomes.map(resolve).collect()
+        };
+        for (rolled, p) in rolls {
             let mut nexts = Vec::new();
             if game.turn(&rolled) == Turn::Chance {
                 nexts.push(rolled);
@@ -98,17 +120,19 @@ fn solve_simply(game: &DiceGame) -> HashMap<Position, f64> {
     }
 }
 
-fn agrees_with_simple_solver(dice: u8, entry: u32, target: u32) {
+fn agrees_with_simple_solver(dice: u8, entry: u32, target: u32, stealing: bool) {
     let settings = DiceGameSettings {
         dice,
         entry,
         target,
+        stealing,
         ..DiceGameSettings::default()
     };
     let solution = solve(&settings).unwrap();
     let simple = solve_simply(&DiceGame::new(settings).unwrap());
     let mut compared = 0;
-    for ((scores, current, turn_points, dice_left), first_wins) in simple {
+    let mut offers = 0;
+    for ((scores, current, turn_points, dice_left, offer), first_wins) in simple {
         if turn_points > 0 || dice_left != dice {
             continue;
         }
@@ -117,7 +141,13 @@ fn agrees_with_simple_solver(dice: u8, entry: u32, target: u32) {
         } else {
             1.0 - first_wins
         };
-        let value = solution.start_value(scores[current], scores[1 - current]);
+        let (me, opponent) = (scores[current], scores[1 - current]);
+        let mut value = solution.start_value(me, opponent);
+        if let Some(offer) = offer {
+            let table = solution.turn(me, opponent);
+            value = value.max(table.before_roll(offer.points, offer.dice));
+            offers += 1;
+        }
         assert!(
             (value - expected).abs() < 1e-9,
             "{scores:?}, seat {current}: {value} but expected {expected}"
@@ -125,16 +155,23 @@ fn agrees_with_simple_solver(dice: u8, entry: u32, target: u32) {
         compared += 1;
     }
     assert!(compared > 50, "only {compared} positions");
+    assert_eq!(offers > 50, stealing, "{offers} offers");
 }
 
 #[test]
 fn matches_simple_solver_with_two_dice() {
-    agrees_with_simple_solver(2, 100, 500);
+    agrees_with_simple_solver(2, 100, 500, false);
 }
 
 #[test]
 fn matches_simple_solver_with_three_dice() {
-    agrees_with_simple_solver(3, 200, 600);
+    agrees_with_simple_solver(3, 200, 600, false);
+}
+
+#[test]
+fn matches_simple_solver_with_stealing() {
+    agrees_with_simple_solver(2, 100, 500, true);
+    agrees_with_simple_solver(3, 200, 600, true);
 }
 
 /// What a position is worth to the player in seat 0, reading the solution's own tables.
@@ -143,7 +180,12 @@ fn worth(solution: &Solution, game: &DiceGame, state: &DiceGameState) -> f64 {
     if let Some(result) = game.result(state) {
         result[0]
     } else if state.current == 1 {
-        1.0 - solution.start_value(opponent, me)
+        let fresh = solution.start_value(opponent, me);
+        let stolen = state.offer.map_or(0.0, |offer| {
+            let table = solution.turn(opponent, me);
+            table.before_roll(offer.points, offer.dice)
+        });
+        1.0 - fresh.max(stolen)
     } else {
         solution
             .turn(me, opponent)
@@ -151,10 +193,8 @@ fn worth(solution: &Solution, game: &DiceGame, state: &DiceGameState) -> f64 {
     }
 }
 
-#[test]
-fn no_better_choice() {
-    let solution = default_solution();
-    let game = DiceGame::new(DiceGameSettings::default()).unwrap();
+fn check_every_choice(solution: &Solution) {
+    let game = DiceGame::new(*solution.settings()).unwrap();
     let mut rng = GameSeed { run: 8, game: 0 }.chance_rng();
     let score = |rng: &mut _| match RngExt::random_range(rng, 0..=180u32) {
         0 => 0,
@@ -168,6 +208,7 @@ fn no_better_choice() {
             turn_points: rng.random_range(0..(10_000 - me) / 50) * 50,
             dice: rng.random_range(1..=6),
             roll: None,
+            offer: None,
         };
         // Play out every roll, checking the choice made, and that the choices add up to the value.
         let table = solution.turn(state.scores[0], state.scores[1]);
@@ -208,6 +249,16 @@ fn no_better_choice() {
 }
 
 #[test]
+fn no_better_choice() {
+    check_every_choice(default_solution());
+}
+
+#[test]
+fn no_better_choice_with_stealing() {
+    check_every_choice(stealing_solution());
+}
+
+#[test]
 fn a_new_game_starts_level_and_favours_the_first_player() {
     let solution = default_solution();
     let first = solution.first_player_win();
@@ -237,12 +288,12 @@ fn threshold(aggression: f64, keep: KeepRule) -> Threshold {
 
 /// Plays many games and returns the share won by `first`, who always goes first.
 fn simulated_rate(
+    settings: DiceGameSettings,
     games: u64,
     run: u64,
     first: impl DiceGamePolicy + Clone + Send + 'static,
     second: impl DiceGamePolicy + Clone + Send + 'static,
 ) -> f64 {
-    let settings = DiceGameSettings::default();
     let game = DiceGame::new(settings).unwrap();
     let won: f64 = (0..games)
         .into_par_iter()
@@ -284,7 +335,13 @@ fn optimal_against_itself() {
 fn first_player_rate_matches_simulation() {
     let solution = default_solution();
     let optimal = Optimal(Arc::clone(solution));
-    let simulated = simulated_rate(200_000, 21, optimal.clone(), optimal);
+    let simulated = simulated_rate(
+        DiceGameSettings::default(),
+        200_000,
+        21,
+        optimal.clone(),
+        optimal,
+    );
     within_4_standard_errors(simulated, solution.first_player_win(), 200_000);
 }
 
@@ -293,8 +350,15 @@ fn exact_matches_simulation() {
     let optimal = Optimal(Arc::clone(default_solution()));
     let rule = threshold(1.0, KeepRule::All);
     let exact = exact_win_rate(&DiceGameSettings::default(), &rule, &optimal);
-    let going_first = simulated_rate(100_000, 22, rule, optimal.clone());
-    let going_second = 1.0 - simulated_rate(100_000, 23, optimal, rule);
+    let going_first = simulated_rate(
+        DiceGameSettings::default(),
+        100_000,
+        22,
+        rule,
+        optimal.clone(),
+    );
+    let going_second =
+        1.0 - simulated_rate(DiceGameSettings::default(), 100_000, 23, optimal, rule);
     within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
 }
 
@@ -305,8 +369,9 @@ fn exact_rates_of_two_simple_rules_match_simulation() {
         threshold(0.5, KeepRule::All),
     );
     let exact = exact_win_rate(&DiceGameSettings::default(), &bold, &careful);
-    let going_first = simulated_rate(100_000, 24, bold, careful);
-    let going_second = 1.0 - simulated_rate(100_000, 25, careful, bold);
+    let going_first = simulated_rate(DiceGameSettings::default(), 100_000, 24, bold, careful);
+    let going_second =
+        1.0 - simulated_rate(DiceGameSettings::default(), 100_000, 25, careful, bold);
     within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
     let other_way = exact_win_rate(&DiceGameSettings::default(), &careful, &bold);
     assert!((exact + other_way - 1.0).abs() < 1e-9);
@@ -381,4 +446,90 @@ fn a_policy_may_react_to_the_opponents_score() {
         (rate - 0.5).abs() > 1e-4,
         "the reaction made no difference: {rate}"
     );
+}
+
+/// A shorter game with stealing. Exact rates for the full one take many seconds each.
+fn short_game() -> DiceGameSettings {
+    DiceGameSettings {
+        target: 4_000,
+        ..stealing()
+    }
+}
+
+fn short_solution() -> Arc<Solution> {
+    static SOLUTION: OnceLock<Arc<Solution>> = OnceLock::new();
+    let solution = SOLUTION.get_or_init(|| Arc::new(solve(&short_game()).unwrap()));
+    Arc::clone(solution)
+}
+
+#[test]
+fn stealing_solution_matches_simulation() {
+    let solution = short_solution();
+    let optimal = Optimal(Arc::clone(&solution));
+    let simulated = simulated_rate(short_game(), 200_000, 26, optimal.clone(), optimal.clone());
+    within_4_standard_errors(simulated, solution.first_player_win(), 200_000);
+    let rate = exact_win_rate(&short_game(), &optimal, &optimal);
+    assert!((rate - 0.5).abs() < 1e-9, "{rate}");
+}
+
+#[test]
+fn exact_rates_with_stealing_match_simulation() {
+    let optimal = Optimal(short_solution());
+    let rule = threshold(1.0, KeepRule::All);
+    let never = Threshold {
+        steal_at: [u32::MAX; 6],
+        ..rule
+    };
+    let mut rates = Vec::new();
+    for (run, rule) in [(27, rule), (29, never)] {
+        let exact = exact_win_rate(&short_game(), &rule, &optimal);
+        let going_first = simulated_rate(short_game(), 100_000, run, rule, optimal.clone());
+        let going_second =
+            1.0 - simulated_rate(short_game(), 100_000, run + 1, optimal.clone(), rule);
+        within_4_standard_errors((going_first + going_second) / 2.0, exact, 200_000);
+        assert!((0.5 - cost(&short_solution(), &rule) - exact).abs() < 1e-9);
+        rates.push(exact);
+    }
+    assert!(rates[0] > rates[1], "stealing should pay: {rates:?}");
+}
+
+#[test]
+fn an_offer_nobody_takes_changes_nothing() {
+    let never = Threshold {
+        steal_at: [u32::MAX; 6],
+        ..threshold(1.0, KeepRule::All)
+    };
+    let bold = Threshold {
+        stop_at: never.stop_at.map(|score| score * 2),
+        ..never
+    };
+    let with = exact_win_rate(&stealing(), &never, &bold);
+    let without = exact_win_rate(&DiceGameSettings::default(), &never, &bold);
+    assert!((with - without).abs() < 1e-9, "{with} vs {without}");
+}
+
+#[test]
+fn the_default_rule_steals_when_perfect_play_would() {
+    let optimal = Optimal(Arc::clone(stealing_solution()));
+    let rule = Threshold::default_rule();
+    // With one die left the right score to steal at varies too much to pin down.
+    for dice in 2..=6 {
+        for points in (50..=2_000).step_by(50) {
+            let offer = Offer { points, dice };
+            let steals =
+                |policy: &dyn DiceGamePolicy| policy.steals(&stealing(), 3_000, 3_000, offer);
+            assert_eq!(steals(&rule), steals(&optimal), "{offer:?}");
+        }
+    }
+}
+
+#[test]
+fn a_threshold_rule_steals_by_points_and_dice() {
+    let rule = Threshold {
+        steal_at: [1_300, 700, 450, 300, 150, 0],
+        ..Threshold::default_rule()
+    };
+    let steals = |points, dice| rule.steals(&stealing(), 2_000, 2_000, Offer { points, dice });
+    assert!(steals(700, 2) && steals(1_300, 1) && steals(50, 6));
+    assert!(!steals(650, 2) && !steals(1_250, 1));
 }

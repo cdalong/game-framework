@@ -6,6 +6,7 @@ mod optimal;
 mod policy;
 mod search;
 mod solver;
+mod stealing;
 mod threshold;
 
 pub use exact::{cost, exact_win_rate};

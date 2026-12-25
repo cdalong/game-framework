@@ -37,6 +37,7 @@ mod tests {
             opponent: 0,
             turn_points: 0,
             roll,
+            offer: None,
         };
         let mut rng = GameSeed { run: 1, game: 0 }.strategy_rng(0);
         let mut picked = [0; 3];

@@ -5,8 +5,9 @@ use rayon::prelude::*;
 use super::exact::prepare;
 use super::{KeepRule, Solution, Threshold, cost};
 
-/// How far from its current value to look for a better stopping score.
+/// How far from its current value to look for a better score.
 const REACH: u32 = 300;
+const REACH_WITH_STEALING: u32 = 100;
 
 /// The cheapest rule found from any of `starts` with either way of keeping dice, and its cost.
 pub fn best_rule(solution: &Arc<Solution>, starts: &[Threshold]) -> (Threshold, f64) {
@@ -20,27 +21,42 @@ pub fn best_rule(solution: &Arc<Solution>, starts: &[Threshold]) -> (Threshold, 
         .expect("at least one start")
 }
 
-/// Changes one stopping score at a time for as long as that lowers the cost. Costs are exact, so
-/// even the smallest gain is real. A different start can lead to a different result.
+/// Changes one score at a time for as long as that lowers the cost. Costs are exact, so even the
+/// smallest gain is real. A different start can lead to a different result.
+///
+/// With stealing on this also adjusts the scores to steal at. Each cost is then far slower to
+/// work out, so it looks less far.
 pub fn improve_rule(solution: &Arc<Solution>, start: &Threshold) -> (Threshold, f64) {
-    prepare(solution);
-    let mut best = (*start, cost(solution, start));
+    let stealing = solution.settings().stealing;
+    if !stealing {
+        prepare(solution);
+    }
+    let (reach, scores) = if stealing {
+        (REACH_WITH_STEALING, 12)
+    } else {
+        (REACH, 6)
+    };
+    let price = |rule: Threshold| (rule, cost(solution, &rule));
+    let mut best = price(*start);
     loop {
         let before = best.1;
-        for index in 0..best.0.stop_at.len() {
-            let current = best.0.stop_at[index];
-            let nearby: Vec<u32> = (current.saturating_sub(REACH)..=current + REACH)
+        for index in 0..scores {
+            let current = *score(&mut best.0, index);
+            let nearby: Vec<Threshold> = (current.saturating_sub(reach)..=current + reach)
                 .step_by(50)
-                .filter(|score| *score != current)
-                .collect();
-            let tried: Vec<_> = nearby
-                .into_par_iter()
-                .map(|score| {
+                .filter(|new| *new != current)
+                .map(|new| {
                     let mut rule = best.0;
-                    rule.stop_at[index] = score;
-                    (rule, cost(solution, &rule))
+                    *score(&mut rule, index) = new;
+                    rule
                 })
                 .collect();
+            // With stealing, each cost keeps every core busy by itself and needs a lot of memory.
+            let tried: Vec<_> = if stealing {
+                nearby.into_iter().map(price).collect()
+            } else {
+                nearby.into_par_iter().map(price).collect()
+            };
             for candidate in tried {
                 if candidate.1 < best.1 {
                     best = candidate;
@@ -50,5 +66,13 @@ pub fn improve_rule(solution: &Arc<Solution>, start: &Threshold) -> (Threshold, 
         if best.1 >= before {
             return best;
         }
+    }
+}
+
+/// The six stopping scores, and then the six to steal at.
+fn score(rule: &mut Threshold, index: usize) -> &mut u32 {
+    match index {
+        0..6 => &mut rule.stop_at[index],
+        _ => &mut rule.steal_at[index - 6],
     }
 }

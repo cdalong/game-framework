@@ -19,6 +19,28 @@ fn small_game() -> &'static Arc<Solution> {
     })
 }
 
+fn small_game_with_stealing() -> Arc<Solution> {
+    let settings = DiceGameSettings {
+        stealing: true,
+        ..*small_game().settings()
+    };
+    Arc::new(solve(&settings).unwrap())
+}
+
+#[test]
+fn steal_scores_are_improved_too() {
+    let solution = small_game_with_stealing();
+    let start = Threshold {
+        steal_at: [0; 6],
+        ..Threshold::default_rule()
+    };
+    let (rule, improved) = improve_rule(&solution, &start);
+    assert!(improved < cost(&solution, &start));
+    assert_ne!(rule.steal_at, start.steal_at);
+    let (without, _) = improve_rule(small_game(), &start);
+    assert_eq!(without.steal_at, start.steal_at, "they mean nothing here");
+}
+
 fn starts() -> [Threshold; 3] {
     [0.5, 1.0, 1.5].map(|a| Threshold::default_rule().with_aggression(a))
 }

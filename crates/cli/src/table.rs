@@ -28,6 +28,9 @@ pub struct RuleArgs {
     /// Points for a straight, or 0 for none.
     #[arg(long, default_value_t = DiceGameSettings::default().straight)]
     straight: u32,
+    /// Let a player on the board carry on from the points and dice their opponent just banked.
+    #[arg(long)]
+    stealing: bool,
 }
 
 /// A game with its rules settled, ready for players.
@@ -44,6 +47,7 @@ impl Table {
             entry: rules.entry,
             target: rules.target,
             straight: rules.straight,
+            stealing: rules.stealing,
         })?;
         Ok(Self {
             game,

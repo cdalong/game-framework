@@ -17,6 +17,7 @@ fn waiting(score: u32, turn_points: u32, dice: u8) -> DiceGameState {
         turn_points,
         dice,
         roll: None,
+        offer: None,
     }
 }
 
@@ -135,6 +136,7 @@ fn bust_loses_turn_points() {
             turn_points: 0,
             dice: 6,
             roll: None,
+            offer: None,
         }
     );
 }

@@ -135,8 +135,17 @@ pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
     Ok(text)
 }
 
-/// The settings of aggression that each search starts from.
-const STARTS: [f64; 3] = [0.5, 1.0, 1.5];
+/// The aggression and the way of keeping dice that each search starts from.
+const STARTS: [(f64, KeepRule); 6] = [
+    (0.5, KeepRule::All),
+    (0.5, KeepRule::Fewest),
+    (1.0, KeepRule::All),
+    (1.0, KeepRule::Fewest),
+    (1.5, KeepRule::All),
+    (1.5, KeepRule::Fewest),
+];
+/// With stealing on, one search alone takes many minutes.
+const STARTS_WITH_STEALING: [(f64, KeepRule); 1] = [(1.0, KeepRule::All)];
 
 /// Searches for the best simple rule, checks it by simulation, and returns the text to print.
 pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
@@ -151,21 +160,28 @@ pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
     )?;
 
     let mut found = Vec::new();
-    for aggression in STARTS {
-        for (keep, keeping) in [(KeepRule::All, "all"), (KeepRule::Fewest, "fewest")] {
-            let start = Threshold {
-                keep,
-                ..Threshold::default_rule().with_aggression(aggression)
-            };
-            let (rule, cost) = improve_rule(solution, &start);
-            let name = rule_name(&rule);
-            writeln!(
-                text,
-                "From aggression {aggression}, keeping {keeping}: {name} costs {:.3}%",
-                cost * 100.0
-            )?;
-            found.push((aggression, name, cost));
-        }
+    let starts: &[_] = if table.game.settings().stealing {
+        &STARTS_WITH_STEALING
+    } else {
+        &STARTS
+    };
+    for &(aggression, keep) in starts {
+        let start = Threshold {
+            keep,
+            ..Threshold::default_rule().with_aggression(aggression)
+        };
+        let (rule, cost) = improve_rule(solution, &start);
+        let name = rule_name(&rule);
+        let keeping = match keep {
+            KeepRule::All => "all",
+            KeepRule::Fewest => "fewest",
+        };
+        writeln!(
+            text,
+            "From aggression {aggression}, keeping {keeping}: {name} costs {:.3}%",
+            cost * 100.0
+        )?;
+        found.push((aggression, name, cost));
     }
     let saved = found.iter().map(|(aggression, rule, cost)| {
         serde_json::json!({ "start_aggression": aggression, "rule": rule, "cost": cost })

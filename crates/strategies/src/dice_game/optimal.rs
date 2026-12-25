@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gf_games::dice_game::{DiceGameSettings, Keep, Then};
+use gf_games::dice_game::{DiceGameSettings, Keep, Offer, Then};
 
 use super::{DiceGamePolicy, Solution};
 
@@ -19,5 +19,10 @@ impl DiceGamePolicy for Optimal {
     ) -> (usize, Then) {
         debug_assert_eq!(s, self.0.settings(), "solved for other settings");
         self.0.turn(me, opponent).best(turn_points, keeps)
+    }
+
+    fn steals(&self, _: &DiceGameSettings, me: u32, opponent: u32, offer: Offer) -> bool {
+        let stolen = self.0.turn(me, opponent);
+        stolen.before_roll(offer.points, offer.dice) > self.0.start_value(me, opponent)
     }
 }

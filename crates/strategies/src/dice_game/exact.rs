@@ -6,7 +6,7 @@ use gf_games::dice_game::{DiceGameSettings, POINT_STEP, Then};
 use rayon::prelude::*;
 
 use super::groups::{Group, groups};
-use super::{DiceGamePolicy, Optimal, Solution, steps};
+use super::{DiceGamePolicy, Optimal, Solution, stealing, steps};
 
 /// How a policy's turn can end, from one pair of scores.
 struct TurnEnds {
@@ -113,12 +113,19 @@ fn turn_ends(
 /// The chance that `a` beats `b`, averaged over who goes first.
 /// If neither can ever finish a game, each gets half.
 pub fn exact_win_rate(s: &DiceGameSettings, a: &dyn DiceGamePolicy, b: &dyn DiceGamePolicy) -> f64 {
+    if s.stealing {
+        return stealing::win_rate(s, a, b);
+    }
     win_rate(&Habits::of(s, a), &Habits::of(s, b))
 }
 
 /// How far a policy falls short of an even match against perfect play.
 pub fn cost(solution: &Arc<Solution>, policy: &dyn DiceGamePolicy) -> f64 {
-    0.5 - win_rate(&Habits::of(solution.settings(), policy), prepare(solution))
+    let settings = solution.settings();
+    if settings.stealing {
+        return 0.5 - stealing::win_rate(settings, policy, &Optimal(Arc::clone(solution)));
+    }
+    0.5 - win_rate(&Habits::of(settings, policy), prepare(solution))
 }
 
 /// Works out how perfect play's turns end, unless that is already done. Call it before taking
