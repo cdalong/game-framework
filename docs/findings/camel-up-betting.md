@@ -1,16 +1,17 @@
 # When should you bet in Camel Up?
 
-Take a leg tile whenever it should pay about as much as rolling. When to back the leader
-depends on the table: go early, around space 6, if the others keep betting on each new leader, and wait until space 14 of
-16 if they each bet once.
+Take a leg tile whenever it should pay about as much as rolling. Bet on the race
+several times, and on the loser as well as the winner. Start with the camel in last place, from your first turn.
 
 The rule to remember:
 
 1. **Leg tiles:** take one if it should pay at least 1 coin, the same as rolling. When a camel has no chance of coming
    second, that means at least a 1 in 3 chance of leading for a 5, 1 in 2 for a 3, and 2 in 3 for a 2.
-2. **The race:** if the others back every new leader, put a card on the leader around space 6, before they start. If they
-   each bet once, wait until space 14 of 16. Players who can work out the odds do best at about a 1 in 3 chance if others also bet by the odds, and 1 in 2 if nobody else bets.
-3. **Otherwise,** roll.
+2. **The loser:** from your first turn, bet on the camel in last place to lose. Do it again each time a different camel
+   falls to last.
+3. **The winner:** back each new leader too, starting a few spaces before the others do. If they start at space 10 or
+   later, start around space 6. If they start by space 6, skip the winner.
+4. **Otherwise,** roll.
 
 These players work out the odds for the leg exactly and estimate the odds for the race. A person can only judge them roughly.
 
@@ -66,7 +67,39 @@ leader about level with rolling, at 1.06 coins, and the first card on the back c
 "Second" assumes the first card on the pile is right. If it is wrong, the second card pays as if it were first. A card is
 also worth more if you wait and learn more, as long as nobody takes the 8 first.
 
-## When to bet on the leader, by eye
+## Betting several times on both the winner and the loser, by eye
+
+You hold one card per camel, five in all, and each can go on the winner or the loser. Here a player bets on the camel in
+front to win, or the camel in last to lose, and bets again each time that camel changes. The other three players all bet
+this way on both, starting once the leader reaches the space at the top. Everyone uses desert tiles and takes leg tiles
+by exact odds. An equal share is 25%.
+
+| You | Others from the start | From space 6 | From space 10 | From space 14 | Others by the odds (40%) |
+|---|---|---|---|---|---|
+| Never bet on the race | 43.6% | 36.6% | 25.1% | 13.3% | 11.1% |
+| One card on the winner at space 6 | | 33.0% | 28.7% | 18.1% | |
+| One on the winner at 6, one on the loser at the start | | 38.7% | 33.0% | 23.8% | |
+| Loser only, repeatedly from the start | 51.9% | 43.1% | 36.7% | 25.0% | 19.6% |
+| Both, repeatedly from the start | 23.9% | 40.4% | 39.0% | 31.3% | 20.4% |
+| Both, repeatedly from space 6 | 31.6% | 25.3% | 40.8% | 38.3% | 22.6% |
+| Both, repeatedly from space 10 | 38.7% | 29.9% | 25.0% | 43.7% | 26.3% |
+| Both, repeatedly from space 14 | 46.8% | 38.0% | 25.3% | 25.3% | 23.1% |
+
+- **Bet more than once.** Repeating loser bets beats a single loser bet, 36.7% against 31.4% with the others from space 10.
+- **The loser earns more than the winner.** From the start it averages three cards and 5.1 coins a game, against others who
+  start at space 10. One winner card at space 6 earns 1.2.
+- **Start before the others.** Starting at the same time is the worst or nearly the worst choice in every column where they
+  bet by eye.
+- **If they all rush in at once,** leave the winner alone. Their early cards on the leader mostly lose a coin.
+- **At a table of eight,** where an equal share is 12.5%, loser bets from the start win 46.0% against others from space 6
+  and 41.0% against others from space 10. Adding the winner from the start gives 29.7% and 40.2%.
+
+The intervals are up to about 2.2 points either way (2,000 to 4,000 games a cell).
+
+## When to bet on the leader, if nobody bets on the loser
+
+The tables in this section leave out bets on the loser, except where they say otherwise. The section above fits a real
+table better.
 
 It depends on how often the others bet:
 
