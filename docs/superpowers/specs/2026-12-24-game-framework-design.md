@@ -170,7 +170,7 @@ Two to eight players, six dice. Every row is a setting; these are the defaults.
 | After getting on the board | may keep rolling in the same turn | **(call)**; `cdalong/dice` forced a stop |
 | All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
 | Winning | exactly 10,000 | `cdalong/dice` |
-| End of the game | as soon as someone wins, even if others have had fewer turns | **(call)** |
+| End of the game | as soon as someone wins, even if others have had fewer turns | confirmed by the owner on 2026-12-25 |
 | Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
 | Strict finish | off | rule described by the owner on 2026-12-25 |
 | Stealing | off | rules confirmed by the owner on 2026-12-25; unused in `cdalong/dice` |
@@ -186,7 +186,8 @@ With stealing on, a player who banks keeps the points, and the next player may t
 the dice left over, with the banked points counted in their own turn. If nothing scores they lose those
 points and the banker still has them. Otherwise they start fresh with six dice.
 
-- Only the very next player gets the offer. If they turn it down or may not steal, nobody else can. **(call)**
+- Only the very next player gets the offer. If they turn it down or may not steal, nobody else can.
+  Confirmed by the owner on 2026-12-25.
 - Only a player who is already on the board may steal.
 - If every die had scored, all six are offered.
 - Nothing is offered when the points would already take the player to 10,000 or past it.
