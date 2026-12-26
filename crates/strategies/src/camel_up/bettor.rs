@@ -7,7 +7,7 @@ use gf_games::camel_up::{
     RACE_PAYOUTS, Side, Track,
 };
 
-use super::{LegOdds, RaceOdds, leg_odds, race_odds};
+use super::{LegOdds, RaceOdds, card_pays, leg_odds, race_odds};
 
 /// How many times the rest of the race is run to estimate who wins it.
 const RACES: u32 = 500;
@@ -104,8 +104,8 @@ fn race_pays(
         CamelUpAction::BetLoser(camel) => (odds.loser[usize::from(camel.0)], view.loser_bets.len()),
         _ => return None,
     };
-    let payout = f64::from(RACE_PAYOUTS.get(pile).copied().unwrap_or(1));
-    (p >= chance).then_some(p * payout - (1.0 - p))
+    let payout = RACE_PAYOUTS.get(pile).copied().unwrap_or(1);
+    (p >= chance).then_some(card_pays(p, payout))
 }
 
 /// The coins that a desert tile is expected to collect this leg, beyond what it collects where

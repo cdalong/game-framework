@@ -107,6 +107,12 @@ For Camel Up, `sweep` tries values for one number in a strategy, written as `{}`
 cargo run --release -- sweep camel-up --strategy 'leg:1:race{}' --values 20:90:10 --baseline leg:1 --out results/race
 ```
 
+`start` shows how often the camel in each starting place wins or comes last, and what a race card on it should pay:
+
+```sh
+cargo run --release -- start camel-up --races 4000000
+```
+
 Results go into a new folder, and existing results are never overwritten:
 
 | File | Holds |

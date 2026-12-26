@@ -3,7 +3,7 @@ use gf_games::camel_up::{
     Camel, CamelUp, CamelUpAction, CamelUpSettings, CamelUpState, Camels, DesertTile, RollOutcome,
     Side, Track,
 };
-use gf_strategies::camel_up::{Bettor, Roller, leg_odds, race_odds};
+use gf_strategies::camel_up::{Bettor, Roller, card_pays, leg_odds, race_odds, start_odds};
 
 use CamelUpAction::{BetLoser, BetWinner, PlaceDesert, Roll, TakeTile};
 
@@ -160,6 +160,43 @@ fn race_odds_match_the_real_rules() {
     let seen = simulate(&game, &state, 40_000, |_| false);
     assert_near(&odds.winner, &seen[0], 0.012);
     assert_near(&odds.loser, &seen[2], 0.012);
+}
+
+#[test]
+fn start_odds_follow_each_starting_place_to_the_end() {
+    const RACES: u32 = 40_000;
+    let game = table(2, 16);
+    let odds = start_odds(&game, u64::from(RACES), 1);
+    assert_eq!(odds, start_odds(&game, u64::from(RACES), 1));
+
+    // The same thing, played by the real rules.
+    let mut rng = GameSeed { run: 78, game: 0 }.chance_rng();
+    let (mut winner, mut loser) = ([0.0; 5], [0.0; 5]);
+    for _ in 0..RACES {
+        let mut state = game.start();
+        let mut places = None;
+        while game.turn(&state) != Turn::Over {
+            if let Turn::Choose(_) = game.turn(&state) {
+                places.get_or_insert(state.track.ranking());
+                game.apply(&mut state, &Roll);
+            }
+            let outcome = game.sample(&state, &mut rng);
+            game.resolve(&mut state, &outcome);
+        }
+        let end = state.track.ranking();
+        let place = |camel| places.unwrap().iter().position(|c| *c == camel).unwrap();
+        winner[place(end[0])] += 1.0 / f64::from(RACES);
+        loser[place(end[4])] += 1.0 / f64::from(RACES);
+    }
+    assert_near(&odds.winner, &winner, 0.012);
+    assert_near(&odds.loser, &loser, 0.012);
+}
+
+#[test]
+fn a_card_costs_a_coin_when_it_is_wrong() {
+    assert_eq!(card_pays(1.0, 8), 8.0);
+    assert_eq!(card_pays(0.0, 8), -1.0);
+    assert_eq!(card_pays(0.5, 5), 2.0);
 }
 
 #[test]

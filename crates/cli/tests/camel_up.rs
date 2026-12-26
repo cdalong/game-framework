@@ -118,6 +118,36 @@ fn a_sweep_fills_in_each_value() {
 }
 
 #[test]
+fn starting_places_are_set_against_what_race_cards_pay() {
+    let args = "start camel-up --races 200000 --seed 3";
+    let printed = succeed(args, None);
+    assert_eq!(printed, succeed(args, None));
+
+    let (winner, loser) = printed.split_once("To come last").unwrap();
+    assert!(winner.contains("To win"), "{printed}");
+    for (table, better, worse) in [(winner, "1st", "5th"), (loser, "5th", "1st")] {
+        for place in ["1st", "2nd", "3rd", "4th", "5th"] {
+            let row = table
+                .lines()
+                .find(|line| line.trim_start().starts_with(place));
+            let numbers = row.unwrap().split_whitespace().skip(1);
+            let numbers = numbers.map(|n| n.trim_end_matches('%').parse::<f64>().unwrap());
+            let numbers: Vec<_> = numbers.collect();
+            let [chance, payouts @ ..] = &numbers[..] else {
+                panic!("{printed}");
+            };
+            // The cards pay 8, 5, 3, 2 and 1 when right, and cost 1 when wrong.
+            assert_eq!(payouts.len(), 5);
+            for (pays, coins) in payouts.iter().zip([8.0, 5.0, 3.0, 2.0, 1.0]) {
+                let expected = chance / 100.0 * (coins + 1.0) - 1.0;
+                assert!((pays - expected).abs() < 0.011, "{printed}");
+            }
+        }
+        assert!(printed_rate(table, better) > printed_rate(table, worse) + 2.0);
+    }
+}
+
+#[test]
 fn mistakes_are_explained() {
     let parent = tempfile::tempdir().unwrap();
     let out = parent.path().join("new");

@@ -14,7 +14,9 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use gf_core::{GameSeed, play};
 
-use camel_up::{TrackArgs, ValuesArgs, match_camel_up, play_camel_up, sweep_camel_up};
+use camel_up::{
+    StartArgs, TrackArgs, ValuesArgs, match_camel_up, play_camel_up, start_camel_up, sweep_camel_up,
+};
 use connect_four::{
     BoardArgs, LookaheadArgs, match_connect_four, play_connect_four, sweep_connect_four,
 };
@@ -54,6 +56,9 @@ enum Command {
     /// Find the simple rule that loses least to perfect play.
     #[command(subcommand)]
     BestRule(DiceOnly<BestRuleArgs>),
+    /// Show how each starting place gets on, and what betting on it should pay.
+    #[command(subcommand)]
+    Start(CamelUpOnly<StartArgs>),
 }
 
 /// The game a command is for, with the options that game takes.
@@ -74,6 +79,14 @@ enum AnyGame<D: Args, C: Args, U: Args> {
 enum DiceOnly<D: Args> {
     /// The game usually called Farkle.
     Dice(D),
+}
+
+/// For commands that make sense for Camel Up alone.
+#[derive(Subcommand)]
+#[command(subcommand_value_name = "GAME", subcommand_help_heading = "Games")]
+enum CamelUpOnly<U: Args> {
+    /// Bet on a race between camels that ride on each other's backs.
+    CamelUp(U),
 }
 
 /// `R` holds the options for the game's own rules.
@@ -102,6 +115,7 @@ fn main() -> ExitCode {
         Command::Sweep(AnyGame::CamelUp(args)) => sweep_camel_up(&args),
         Command::Seats(DiceOnly::Dice(args)) => seats_dice(&args),
         Command::BestRule(DiceOnly::Dice(args)) => best_rule_dice(&args),
+        Command::Start(CamelUpOnly::CamelUp(args)) => start_camel_up(&args),
     };
     match result.and_then(|text| print(&text)) {
         Ok(()) => ExitCode::SUCCESS,

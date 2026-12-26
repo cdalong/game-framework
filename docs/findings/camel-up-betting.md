@@ -37,6 +37,30 @@ Betting on the race matters more than anything else tried here. The first correc
 
 When everyone bets at 50%, the first card on the winner goes down with the leading camel around space 14 of 16.
 
+## Betting before the first roll
+
+Don't bet on the leader yet. Being in front at the start hardly helps, but being at the back does hurt.
+
+The chances are for the camel in each place once the camels are set out, over 4 million races with no desert tiles. An
+equal chance would be 20%. The coins are what a card should pay on average, counting the 1 coin lost when it is
+wrong. Rolling always pays 1.
+
+| Place at the start | Wins the race | First winner card | Second | Comes last | First loser card | Second |
+|---|---|---|---|---|---|---|
+| 1st | 21.6% | 0.95 | 0.30 | 15.7% | 0.41 | -0.06 |
+| 2nd | 20.9% | 0.88 | 0.25 | 17.3% | 0.55 | 0.04 |
+| 3rd | 20.4% | 0.83 | 0.22 | 18.5% | 0.67 | 0.11 |
+| 4th | 19.6% | 0.76 | 0.18 | 20.5% | 0.85 | 0.23 |
+| 5th | 17.5% | 0.58 | 0.05 | 28.0% | 1.52 | 0.68 |
+
+- **Leader to win:** just worse than rolling, even as the first card on the pile.
+- **Back camel to lose:** the only race bet that beats rolling this early, and only as the first card. The best 5-coin
+  leg tile pays about the same at the start, 1.53 coins on average.
+- **As the second card,** nothing beats rolling.
+
+"Second" assumes the first card on the pile is right. If it is wrong, the second card pays as if it were first. A card is
+also worth more if you wait and learn more, as long as nobody takes the 8 first.
+
 ## Don't be picky about leg tiles
 
 Each row takes a leg tile only if it should pay at least this much. The others take any worth at least 1 coin.
@@ -96,5 +120,10 @@ cargo run --release -- match camel-up --players leg:1,roll,roll,roll --games 200
 cargo run --release -- sweep camel-up --strategy 'leg:1:race{}' --values 20:60:10 --players 8 --baseline leg:1:race50 --games 4000 --seed 14 --top 0 --out results/eight
 ```
 
-Use `--players 2` in the last one for two players. Each takes from half a minute to a few minutes on four cores, and
-always gives the same numbers.
+Use `--players 2` in the last one for two players. For the starting places, which take a few seconds:
+
+```sh
+cargo run --release -- start camel-up --races 4000000
+```
+
+Each of the others takes from half a minute to a few minutes on four cores. All of them always give the same numbers.

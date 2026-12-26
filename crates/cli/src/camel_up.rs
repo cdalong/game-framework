@@ -8,10 +8,11 @@ use clap::Args;
 use gf_core::{Event, Game, GameSeed, Observer, play};
 use gf_experiments::{Entrant, Factory};
 use gf_games::camel_up::{
-    CAMELS, Camel, CamelUp, CamelUpAction, CamelUpSettings, CamelUpState, LEG_TILES, Player, Side,
+    CAMELS, Camel, CamelUp, CamelUpAction, CamelUpSettings, CamelUpState, LEG_TILES, Player,
+    RACE_PAYOUTS, Side,
 };
 use gf_strategies::RandomBot;
-use gf_strategies::camel_up::{Bettor, Roller};
+use gf_strategies::camel_up::{Bettor, Roller, card_pays, start_odds};
 use thiserror::Error;
 
 use crate::experiment::{MatchArgs, TopArgs, describe};
@@ -46,6 +47,18 @@ pub struct ValuesArgs {
     baseline: String,
     #[command(flatten)]
     sweep: TopArgs,
+    #[command(flatten)]
+    rules: TrackArgs,
+}
+
+#[derive(Args)]
+pub struct StartArgs {
+    /// Races to run, each from a new start.
+    #[arg(long, default_value_t = 1_000_000, value_parser = clap::value_parser!(u64).range(1..))]
+    races: u64,
+    /// The same seed always gives the same results.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
     #[command(flatten)]
     rules: TrackArgs,
 }
@@ -109,6 +122,32 @@ pub fn sweep_camel_up(args: &ValuesArgs) -> Result<String, Box<dyn Error>> {
         .sweep
         .run("camel-up", game.settings(), &game, &settings, &baseline)?;
     Ok(format!("{}\n{text}", equal_share(args.players)))
+}
+
+/// Sets the odds of each starting place against what race cards pay, and returns the text to print.
+pub fn start_camel_up(args: &StartArgs) -> Result<String, Box<dyn Error>> {
+    // How many are betting makes no difference to the camels.
+    let game = args.rules.game(CamelUpSettings::default().players)?;
+    let odds = start_odds(&game, args.races, args.seed);
+    let mut text = format!(
+        "{} races. Coins a race card should pay if placed before anyone rolls.\nRolling pays 1.\n",
+        args.races
+    );
+    for (title, chances) in [("To win", odds.winner), ("To come last", odds.loser)] {
+        write!(text, "\n{title:<14}{:>7}", "chance")?;
+        for card in ["1st card", "2nd card", "3rd card", "4th card", "later"] {
+            write!(text, "{card:>10}")?;
+        }
+        writeln!(text)?;
+        for (place, chance) in ["1st", "2nd", "3rd", "4th", "5th"].iter().zip(chances) {
+            write!(text, "  {place:<12}{:>6.1}%", chance * 100.0)?;
+            for payout in RACE_PAYOUTS.into_iter().chain([1]) {
+                write!(text, "{:>10.2}", card_pays(chance, payout))?;
+            }
+            writeln!(text)?;
+        }
+    }
+    Ok(text)
 }
 
 /// What to measure win rates against when there are more than two players.
