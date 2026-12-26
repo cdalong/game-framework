@@ -132,7 +132,7 @@ Results go into a new folder, and existing results are never overwritten:
 
 Findings so far:
 
-- [In Camel Up, wait until the leader is on space 14 before backing it by eye](docs/findings/camel-up-betting.md).
+- [In Camel Up, back the leader early if the others keep betting on it, and late if they bet once](docs/findings/camel-up-betting.md).
 - [In Connect Four, playing the middle beats thinking six moves ahead](docs/findings/connect-four-middle.md).
 - [Rolling first matters more as players are added](docs/findings/seat-order.md).
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).

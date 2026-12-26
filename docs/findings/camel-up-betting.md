@@ -1,14 +1,15 @@
 # When should you bet in Camel Up?
 
-Take a leg tile whenever it should pay about as much as rolling. Bet on the whole race before anyone is sure to win, but
-not at the first chance: by eye, wait until the leader is on space 14 of 16.
+Take a leg tile whenever it should pay about as much as rolling. When to back the leader
+depends on the table: go early, around space 6, if the others keep betting on each new leader, and wait until space 14 of
+16 if they each bet once.
 
 The rule to remember:
 
 1. **Leg tiles:** take one if it should pay at least 1 coin, the same as rolling. When a camel has no chance of coming
    second, that means at least a 1 in 3 chance of leading for a 5, 1 in 2 for a 3, and 2 in 3 for a 2.
-2. **The race:** by eye, put one card on the leader when it reaches space 14 of 16. Players who can work out the odds do
-   best at about a 1 in 3 chance if others also bet by the odds, and 1 in 2 if nobody else bets.
+2. **The race:** if the others back every new leader, put a card on the leader around space 6, before they start. If they
+   each bet once, wait until space 14 of 16. Players who can work out the odds do best at about a 1 in 3 chance if others also bet by the odds, and 1 in 2 if nobody else bets.
 3. **Otherwise,** roll.
 
 These players work out the odds for the leg exactly and estimate the odds for the race. A person can only judge them roughly.
@@ -67,9 +68,30 @@ also worth more if you wait and learn more, as long as nobody takes the 8 first.
 
 ## When to bet on the leader, by eye
 
-Put one card on the leader when it first reaches space 14 of 16. Waiting beats betting early, even when the others bet early.
+It depends on how often the others bet:
 
-### One card, when the others bet early
+- **They back every new leader:** go before them, around space 6. By space 14 the 8 is nearly always gone.
+- **They each place one card:** wait until space 14. Their early cards are mostly wrong, so the 8 is usually still there.
+- **They bet by the odds:** timing hardly matters.
+
+### When the others back every new leader
+
+The other three bet again each time a new camel leads, from the space at the top. An equal share is 25%.
+
+| You | Others from space 6 | From space 8 | From space 10 | From space 12 |
+|---|---|---|---|---|
+| One card at space 6 | 33.9% | 35.8% | 34.9% | 30.6% |
+| One card at space 10 | 30.9% | 29.6% | 28.6% | 30.1% |
+| One card at space 12 | 32.2% | 29.1% | 27.0% | 25.3% |
+| One card at space 14 | 34.0% | 29.8% | 26.7% | 23.6% |
+| Every new leader from space 6 | 24.2% | 29.8% | 33.3% | 31.6% |
+| Every new leader from space 8 | 24.1% | 24.1% | 30.8% | 31.5% |
+| Every new leader from space 10 | 25.6% | 24.1% | 24.3% | 29.9% |
+
+Against others who start at space 10, a card at space 14 pays the 8 only 4% of the times it is right, and a card at space 6
+99% of the times. The intervals are about 1.7 points either way (3,000 games a cell).
+
+### When the others each place one card
 
 Everyone at a four-player table puts one card on the camel in front once it reaches a set space, takes leg tiles by exact
 odds, and uses desert tiles. One player picks a different space from the other three. An equal share is 25%.
@@ -119,7 +141,7 @@ The space is a better guide than the leg. The leader usually gets to space 10 in
 The coins use the odds with desert tiles, and assume every card already on the pile is right. Early cards mostly aren't,
 so a second or third card is usually worth more than this.
 
-### Backing every new leader
+### Backing every new leader against players who use the odds
 
 Here the player bets again each time a new camel leads, instead of placing one card. One player bets on whichever camel leads once it reaches the space. The other three
 work out the odds, and bet on the race at the chance shown. Everyone uses desert tiles, and 25% is an equal share.
@@ -177,7 +199,8 @@ Everyone else bets on the race at 50%:
 | 60% | 43.9% | 9.6% |
 
 With two players there is little rush. With eight, being early more than doubles your wins. These players bet by the odds on
-any camel, and on the loser too. Backing the leader by eye is different: there, later is better even at eight.
+any camel, and on the loser too. Backing the leader by eye is different: there, it depends on how
+often the others bet.
 
 ## What this doesn't show
 
@@ -211,6 +234,6 @@ For the by-eye rule, changing the baseline for the other columns:
 cargo run --release -- sweep camel-up --strategy 'leg:1:race40:front{}:desert' --values 8:14:2 --baseline leg:1:race50:desert --games 4000 --seed 51 --top 0 --out results/front
 ```
 
-The odds with desert tiles, the odds by space and the one-card tables came from one-off simulations that aren't in the repository yet.
+The odds with desert tiles, the odds by space and the tables against players who bet by eye came from one-off simulations that aren't in the repository yet.
 
 Each of the others takes from half a minute to a few minutes on four cores. All of the commands always give the same numbers.
