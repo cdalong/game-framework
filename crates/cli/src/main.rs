@@ -1,5 +1,6 @@
 //! The `gf` command.
 
+mod connect_four;
 mod experiment;
 mod spec;
 mod table;
@@ -9,9 +10,12 @@ use std::error::Error;
 use std::io::{self, ErrorKind, Write};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand};
 use gf_core::{GameSeed, play};
 
+use connect_four::{
+    BoardArgs, LookaheadArgs, match_connect_four, play_connect_four, sweep_connect_four,
+};
 use experiment::{
     BestRuleArgs, MatchArgs, SeatsArgs, SweepArgs, best_rule_dice, match_dice, seats_dice,
     sweep_dice,
@@ -34,73 +38,63 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Play one game and print every choice.
-    Play {
-        game: GameName,
-        /// One strategy per seat, separated by commas, such as threshold:1.0,random
-        #[arg(long)]
-        players: String,
-        /// The same seed always gives the same game.
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
-        #[command(flatten)]
-        rules: RuleArgs,
-    },
+    #[command(subcommand)]
+    Play(AnyGame<PlayArgs<RuleArgs>, PlayArgs<BoardArgs>>),
     /// Play many games between strategies and record who wins.
-    Match {
-        game: GameName,
-        #[command(flatten)]
-        args: MatchArgs,
-    },
+    #[command(subcommand)]
+    Match(AnyGame<MatchArgs<RuleArgs>, MatchArgs<BoardArgs>>),
     /// Try a range of settings against a baseline to find the best.
-    Sweep {
-        game: GameName,
-        #[command(flatten)]
-        args: SweepArgs,
-    },
+    #[command(subcommand)]
+    Sweep(AnyGame<SweepArgs, LookaheadArgs>),
     /// Measure how much the order of play matters, at every size of table.
-    Seats {
-        game: GameName,
-        #[command(flatten)]
-        args: SeatsArgs,
-    },
+    #[command(subcommand)]
+    Seats(DiceOnly<SeatsArgs>),
     /// Find the simple rule that loses least to perfect play.
-    BestRule {
-        game: GameName,
-        #[command(flatten)]
-        args: BestRuleArgs,
-    },
+    #[command(subcommand)]
+    BestRule(DiceOnly<BestRuleArgs>),
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum GameName {
+/// The game a command is for, with the options that game takes.
+#[derive(Subcommand)]
+#[command(subcommand_value_name = "GAME", subcommand_help_heading = "Games")]
+enum AnyGame<D: Args, C: Args> {
     /// The game usually called Farkle.
-    Dice,
+    Dice(D),
+    /// Drop pieces into columns, and get four in a row to win.
+    ConnectFour(C),
+}
+
+/// For commands that make sense for Dice alone.
+#[derive(Subcommand)]
+#[command(subcommand_value_name = "GAME", subcommand_help_heading = "Games")]
+enum DiceOnly<D: Args> {
+    /// The game usually called Farkle.
+    Dice(D),
+}
+
+/// `R` holds the options for the game's own rules.
+#[derive(Args)]
+struct PlayArgs<R: Args> {
+    /// One strategy per seat, separated by commas, such as random,random
+    #[arg(long)]
+    players: String,
+    /// The same seed always gives the same game.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[command(flatten)]
+    rules: R,
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::Play {
-            game: GameName::Dice,
-            players,
-            seed,
-            rules,
-        } => play_dice(&players, seed, &rules),
-        Command::Match {
-            game: GameName::Dice,
-            args,
-        } => match_dice(&args),
-        Command::Sweep {
-            game: GameName::Dice,
-            args,
-        } => sweep_dice(&args),
-        Command::Seats {
-            game: GameName::Dice,
-            args,
-        } => seats_dice(&args),
-        Command::BestRule {
-            game: GameName::Dice,
-            args,
-        } => best_rule_dice(&args),
+        Command::Play(AnyGame::Dice(args)) => play_dice(&args),
+        Command::Play(AnyGame::ConnectFour(args)) => play_connect_four(&args),
+        Command::Match(AnyGame::Dice(args)) => match_dice(&args),
+        Command::Match(AnyGame::ConnectFour(args)) => match_connect_four(&args),
+        Command::Sweep(AnyGame::Dice(args)) => sweep_dice(&args),
+        Command::Sweep(AnyGame::ConnectFour(args)) => sweep_connect_four(&args),
+        Command::Seats(DiceOnly::Dice(args)) => seats_dice(&args),
+        Command::BestRule(DiceOnly::Dice(args)) => best_rule_dice(&args),
     };
     match result.and_then(|text| print(&text)) {
         Ok(()) => ExitCode::SUCCESS,
@@ -111,15 +105,18 @@ fn main() -> ExitCode {
     }
 }
 
-/// Plays one game and returns the text to print.
-fn play_dice(players: &str, seed: u64, rules: &RuleArgs) -> Result<String, Box<dyn Error>> {
-    let names = split_players(players);
-    let table = Table::new(rules, names.len())?;
+/// Plays one game of Dice and returns the text to print.
+fn play_dice(args: &PlayArgs<RuleArgs>) -> Result<String, Box<dyn Error>> {
+    let names = split_players(&args.players);
+    let table = Table::new(&args.rules, names.len())?;
     let mut bots = Vec::new();
     for name in &names {
         bots.push((table.entrant(name)?.make)());
     }
-    let seed = GameSeed { run: seed, game: 0 };
+    let seed = GameSeed {
+        run: args.seed,
+        game: 0,
+    };
     let mut transcript = Transcript::new(&table.game, names);
     play(&table.game, &mut bots, seed, MAX_CHOICES, &mut transcript)?;
     Ok(transcript.into_text())

@@ -51,7 +51,7 @@ A Cargo workspace with one crate per layer, so the compiler enforces the directi
 | Crate | Holds | May depend on |
 |---|---|---|
 | `core` | Game contract, strategy contract, game runner, seeded randomness, event hook | nothing here |
-| `components` | Dice now; boards, decks and tracks when a game needs them | `core` |
+| `components` | Dice and boards now; decks and tracks when a game needs them | `core` |
 | `games` | Rules only, one module per game | `core`, `components` |
 | `strategies` | Generic bots, plus per-game bots | `core`, `games` |
 | `experiments` | Matchups, sweeps, parallel runs, statistics, recording | all above |
@@ -226,6 +226,19 @@ A strategy's **cost** is 50% minus its seat-balanced win rate against Optimal.
 **(call)** Connect Four. It has a board and no dice, so it exposes Dice assumptions in the core. It is
 also small, and it is known that the first player wins with perfect play, which gives search a known target.
 Can't Stop is a good later game, since it combines dice with a board.
+
+Built on 2026-12-26 as step 4, with these results:
+
+- **It needed no change to `core` or `experiments`.** A game without chance never reports `Turn::Chance`, and its
+  outcome type is empty.
+- The rules are standard: seven columns, six rows, four in a row. All three are settings. A full board is a draw,
+  worth half to each player.
+- The rules reach exactly the published number of positions after each of the first nine moves
+  ([A212693](https://oeis.org/A212693)).
+- The board component holds a set of squares as bits, up to 10 by 10, and finds straight lines in it.
+- The bots are Random and Lookahead, which tries every line of play a set number of moves ahead. Lookahead is
+  written for this game. It gives the general tree search of step 6 an opponent to be measured against.
+- On the command line, each game now has its own options, so house rules for Dice are refused for Connect Four.
 
 ## Third game: Kuhn poker
 
