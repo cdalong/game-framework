@@ -23,6 +23,9 @@ pub struct Bettor {
     pub worth: f64,
     /// Bet on the whole race once a camel has at least this chance of winning it, or losing it.
     pub race: Option<f64>,
+    /// Bet on whichever camel leads to win the race once it is on this space or further, before
+    /// anything else. This is easy to judge by eye. `race` is then only for camels to come last.
+    pub leader: Option<u8>,
     /// Also place the desert tile, where camels are likeliest to land on it.
     pub desert: bool,
 }
@@ -40,6 +43,12 @@ impl Strategy<CamelUp> for Bettor {
         legal: &[CamelUpAction],
         rng: &mut GameRng,
     ) -> CamelUpAction {
+        if let Some(space) = self.leader {
+            let bet = CamelUpAction::BetWinner(view.track.ranking()[0]);
+            if view.track.front() >= space && legal.contains(&bet) {
+                return bet;
+            }
+        }
         let odds = current_odds(&view.track, view.dice, view.spaces);
         let race = self.race.map(|chance| {
             let odds = race_odds(&view.track, view.dice, view.spaces, RACES, rng);
@@ -56,6 +65,7 @@ impl Strategy<CamelUp> for Bettor {
                     let gain = desert_pays(view, &odds, tile);
                     (self.desert && gain > 0.0).then_some(gain)
                 }
+                CamelUpAction::BetWinner(_) if self.leader.is_some() => None,
                 CamelUpAction::BetWinner(_) | CamelUpAction::BetLoser(_) => race
                     .as_ref()
                     .and_then(|(chance, odds)| race_pays(view, odds, action, *chance)),

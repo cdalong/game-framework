@@ -67,6 +67,13 @@ fn a_game_is_printed_from_the_start_to_the_winner() {
 }
 
 #[test]
+fn a_strategy_can_back_the_leader_by_eye() {
+    let args = "play camel-up --players leg:1:race40:front9:desert,roll --seed 5";
+    let printed = succeed(args, None);
+    assert!(printed.contains(" to win the race"), "{printed}");
+}
+
+#[test]
 fn a_shared_win_names_everyone_who_shares_it() {
     // With two players who only roll, some race soon ends with equal coins.
     let shared = (1..20).find_map(|seed| {
@@ -159,6 +166,11 @@ fn mistakes_are_explained() {
         ("match camel-up --players roll,leg:1:race101", "Valid forms"),
         (
             "match camel-up --players roll,leg:1:desert:desert",
+            "Valid forms",
+        ),
+        ("match camel-up --players roll,leg:1:front0", "Valid forms"),
+        (
+            "match camel-up --players roll,leg:1:front11:race50",
             "Valid forms",
         ),
         ("match camel-up --players roll", "2 to 8 players, not 1"),

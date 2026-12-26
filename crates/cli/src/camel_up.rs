@@ -70,10 +70,12 @@ pub struct StartArgs {
   roll                    always rolls for the sure coin
   leg:<coins>             bets on the leg when a tile should pay at least this much, 0 or above;
                           rolling pays 1
-  leg:<coins>:race<percent>
-                          the same, and bets on the race once a camel has this chance, 0 to 100
-  leg:<coins>:desert      the same, and places the desert tile
-  leg:<coins>:race<percent>:desert"
+These can follow, in this order:
+  :race<percent>          also bets on the race once a camel has this chance of winning or of
+                          coming last, 0 to 100
+  :front<space>           bets on the leader to win once it reaches this space, 1 or above;
+                          the chance above is then only for coming last
+  :desert                 also places the desert tile"
 )]
 struct SpecError {
     text: String,
@@ -201,10 +203,18 @@ fn bettor(name: &str) -> Option<Bettor> {
         }
         None => None,
     };
+    let leader = match parts.next_if(|part| part.starts_with("front")) {
+        Some(part) => {
+            let space: u8 = part["front".len()..].parse().ok()?;
+            Some((space > 0).then_some(space)?)
+        }
+        None => None,
+    };
     let desert = parts.next_if_eq(&"desert").is_some();
     parts.next().is_none().then_some(Bettor {
         worth,
         race,
+        leader,
         desert,
     })
 }

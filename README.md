@@ -64,9 +64,14 @@ bottom up. Two to eight can play, and `--spaces` changes the length of the track
 | `random` | Picks any legal choice |
 | `roll` | Always rolls for the sure coin |
 | `leg:<coins>` | Works out the exact odds for the leg, and takes the leg tile that should pay most if that is at least this many coins. Otherwise it rolls, which pays 1 |
-| `leg:<coins>:race<percent>` | The same, and also bets on the overall winner or loser once a camel has at least this chance |
-| `leg:<coins>:desert` | The same as `leg:<coins>`, and also places the desert tile where camels are likeliest to land |
-| `leg:<coins>:race<percent>:desert` | All of these |
+
+Add any of these to `leg:<coins>`, in this order, such as `leg:1:race40:front11:desert`:
+
+| Option | What it adds |
+|---|---|
+| `:race<percent>` | Bets on the overall winner or loser once a camel has at least this chance |
+| `:front<space>` | Bets on whichever camel leads to win the race, once it is on this space or further. This is easy to judge by eye. `:race` is then only for the loser |
+| `:desert` | Places the desert tile where camels are likeliest to land |
 
 ## Compare strategies
 

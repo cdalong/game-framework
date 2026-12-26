@@ -58,8 +58,46 @@ wrong. Rolling always pays 1.
   leg tile pays about the same at the start, 1.53 coins on average.
 - **As the second card,** nothing beats rolling.
 
+**With desert tiles** the picture is the same, a little stronger. When four betting players place about nine tiles a game,
+the leader at the start wins 22.9% and the back camel comes last 30.8% (40,000 games). That makes the first card on the
+leader about level with rolling, at 1.06 coins, and the first card on the back camel worth 1.77.
+
 "Second" assumes the first card on the pile is right. If it is wrong, the second card pays as if it were first. A card is
 also worth more if you wait and learn more, as long as nobody takes the 8 first.
+
+## When to bet on the leader, by eye
+
+Bet when the leader first reaches space 10 to 12 of 16. If nobody else is betting on the race, wait until space 14.
+
+The space is a better guide than the leg. The leader usually gets to space 10 in leg 2 if players use their desert tiles
+(69% of games), and in leg 2 or 3 if they don't.
+
+| When the leader first reaches | It wins, no desert tiles | It wins, with desert tiles | 1st card pays | 2nd card | 3rd card |
+|---|---|---|---|---|---|
+| Space 8 | 25.6% | 28.3% | 1.55 | 0.70 | 0.13 |
+| Space 10 | 28.1% | 32.0% | 1.88 | 0.92 | 0.28 |
+| Space 12 | 33.4% | 39.6% | 2.56 | 1.38 | 0.58 |
+| Space 14 | 45.6% | 51.7% | 3.65 | 2.10 | 1.07 |
+
+The coins use the odds with desert tiles, and assume every card already on the pile is right. So the later your card,
+the longer to wait: about space 12 for the second, and 14 for the third.
+
+This is how the rule does in full games. One player bets on whichever camel leads once it reaches the space. The other three
+work out the odds, and bet on the race at the chance shown. Everyone uses desert tiles, and 25% is an equal share.
+
+| Bets when the leader reaches | Others bet at 50% | Others bet at 30% | Others never bet on the race |
+|---|---|---|---|
+| Space 8 | 29.1% | 21.7% | 54.0% |
+| Space 10 | 31.8% | 22.3% | 56.8% |
+| Space 12 | 30.9% | 23.0% | 59.6% |
+| Space 14 | 27.9% | 21.7% | 62.3% |
+
+Differences of about 2 points between rows are within the noise. The by-eye player still takes leg tiles by exact odds, and bets on a camel to come last at a 40% chance.
+
+Two things make a leader better than its space suggests. In simulated races with no desert tiles, with the leader on space 12:
+
+- **It has yet to roll this leg:** it wins 34.9%, against 28.3% if it has rolled.
+- **It is riding on another camel:** it wins 36.4% on top of one, against 26.1% alone on its space.
 
 ## Don't be picky about leg tiles
 
@@ -126,4 +164,12 @@ Use `--players 2` in the last one for two players. For the starting places, whic
 cargo run --release -- start camel-up --races 4000000
 ```
 
-Each of the others takes from half a minute to a few minutes on four cores. All of them always give the same numbers.
+For the by-eye rule, changing the baseline for the other columns:
+
+```sh
+cargo run --release -- sweep camel-up --strategy 'leg:1:race40:front{}:desert' --values 8:14:2 --baseline leg:1:race50:desert --games 4000 --seed 51 --top 0 --out results/front
+```
+
+The odds with desert tiles, and by space, came from a one-off simulation that isn't in the repository yet.
+
+Each of the others takes from half a minute to a few minutes on four cores. All of the commands always give the same numbers.

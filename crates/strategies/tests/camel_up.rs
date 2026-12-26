@@ -16,6 +16,7 @@ const E: Camel = Camel(4);
 const LEG: Bettor = Bettor {
     worth: 1.0,
     race: None,
+    leader: None,
     desert: false,
 };
 
@@ -263,6 +264,33 @@ fn a_race_bet_needs_its_card_and_enough_of_a_chance() {
 }
 
 #[test]
+fn a_bettor_can_back_the_leader_once_it_gets_far_enough() {
+    let game = table(2, 16);
+    let mut state = started(&game, [1, 1, 2, 2, 3]);
+    state.track.place(E, 10);
+    let bot = |leader, race| Bettor {
+        leader: Some(leader),
+        race,
+        ..LEG
+    };
+    assert_eq!(choice(&game, &state, &mut bot(10, None)), BetWinner(E));
+    let short = choice(&game, &state, &mut bot(11, None));
+    assert!(!matches!(short, BetWinner(_)), "{short:?}");
+    // This rule replaces the chance of winning, however likely the leader is to win.
+    let short = choice(&game, &state, &mut bot(11, Some(0.0)));
+    assert!(!matches!(short, BetWinner(_)), "{short:?}");
+
+    // With E's card used, it goes back to its other bets until another camel leads.
+    game.apply(&mut state, &BetWinner(E));
+    game.apply(&mut state, &Roll);
+    game.resolve(&mut state, &RollOutcome { camel: A, steps: 1 });
+    let used = choice(&game, &state, &mut bot(10, None));
+    assert!(!matches!(used, BetWinner(_)), "{used:?}");
+    state.track.place(D, 12);
+    assert_eq!(choice(&game, &state, &mut bot(10, None)), BetWinner(D));
+}
+
+#[test]
 fn a_race_bet_can_be_on_the_loser() {
     let game = table(2, 12);
     let mut state = started(&game, [1, 3, 3, 3, 3]);
@@ -336,6 +364,7 @@ fn every_bot_plays_legal_games_to_the_end() {
     let full = Bettor {
         worth: 1.0,
         race: Some(0.5),
+        leader: None,
         desert: true,
     };
     let game = table(5, 16);
@@ -346,7 +375,7 @@ fn every_bot_plays_legal_games_to_the_end() {
             Box::new(full),
             Box::new(Bettor { worth: 0.0, ..full }),
             Box::new(Bettor {
-                desert: false,
+                leader: Some(11),
                 ..full
             }),
         ];
