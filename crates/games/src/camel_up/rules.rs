@@ -113,7 +113,7 @@ pub struct CamelUpView {
 const STARTING_COINS: u32 = 3;
 
 /// The faces of each camel's die, which are all equally likely.
-const STEPS: [u8; 3] = [1, 2, 3];
+pub const STEPS: [u8; 3] = [1, 2, 3];
 
 impl CamelUp {
     pub fn new(settings: CamelUpSettings) -> Result<Self, SettingsError> {
