@@ -2,7 +2,7 @@
 
 An engine for simulating board, card and dice games, to find out which strategies work.
 
-Two games are playable so far: **Dice**, the game usually called Farkle, and **Connect Four**. The
+Three games are playable so far: **Dice**, the game usually called Farkle, **Connect Four** and **Camel Up**. The
 [design](docs/superpowers/specs/2026-12-24-game-framework-design.md) covers the rules in play and what comes next.
 
 ## Setup
@@ -50,6 +50,29 @@ This prints every move and the final board, with X for the first player and O fo
 
 `--columns`, `--rows` and `--connect` change the board and how many in a row win.
 
+### Camel Up
+
+```sh
+cargo run --release -- play camel-up --players leg:1:race50:desert,leg:1,roll --seed 42
+```
+
+This prints every choice, where the camels are after each roll, and the coins after each leg. Stacks are listed from the
+bottom up. Two to eight can play, and `--spaces` changes the length of the track.
+
+| Strategy | How it plays |
+|---|---|
+| `random` | Picks any legal choice |
+| `roll` | Always rolls for the sure coin |
+| `leg:<coins>` | Works out the exact odds for the leg, and takes the leg tile that should pay most if that is at least this many coins. Otherwise it rolls, which pays 1 |
+
+Add any of these to `leg:<coins>`, in this order, such as `leg:1:race40:front11:desert`:
+
+| Option | What it adds |
+|---|---|
+| `:race<percent>` | Bets on the overall winner or loser once a camel has at least this chance |
+| `:front<space>` | Bets on whichever camel leads to win the race, once it is on this space or further. This is easy to judge by eye. `:race` is then only for the loser |
+| `:desert` | Places the desert tile where camels are likeliest to land |
+
 ## Compare strategies
 
 ```sh
@@ -83,6 +106,18 @@ cargo run --release -- match connect-four --players lookahead:2:centre,lookahead
 cargo run --release -- sweep connect-four --lookahead 0:6:1 --baseline lookahead:2 --out results/ahead
 ```
 
+For Camel Up, `sweep` tries values for one number in a strategy, written as `{}`. The baseline fills the other seats:
+
+```sh
+cargo run --release -- sweep camel-up --strategy 'leg:1:race{}' --values 20:90:10 --baseline leg:1 --out results/race
+```
+
+`start` shows how often the camel in each starting place wins or comes last, and what a race card on it should pay:
+
+```sh
+cargo run --release -- start camel-up --races 4000000
+```
+
 Results go into a new folder, and existing results are never overwritten:
 
 | File | Holds |
@@ -97,6 +132,7 @@ Results go into a new folder, and existing results are never overwritten:
 
 Findings so far:
 
+- [In Camel Up, bet on the last camel to lose from your first turn, and keep betting](docs/findings/camel-up-betting.md).
 - [In Connect Four, playing the middle beats thinking six moves ahead](docs/findings/connect-four-middle.md).
 - [Rolling first matters more as players are added](docs/findings/seat-order.md).
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).
@@ -122,7 +158,7 @@ Each crate may use only the ones above it. `analysis` holds the Python.
 | `crates/core` | What a game and a strategy must provide, seeded randomness, and the runner that plays one game |
 | `crates/components` | Parts that games share, such as dice and boards |
 | `crates/games` | The rules of each game, and nothing else |
-| `crates/strategies` | Bots, the exact solver for Dice and the search for the best simple rule |
+| `crates/strategies` | Bots, the exact solver for Dice, the search for its best simple rule, and the odds for Camel Up |
 | `crates/experiments` | Many games at once, win rates, sweeps and recording |
 | `crates/cli` | The `gf` command |
 
