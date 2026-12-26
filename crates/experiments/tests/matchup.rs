@@ -114,6 +114,8 @@ fn three_seats_can_share_a_win() {
     for rate in &result.rates {
         assert!((rate.mean - 1.0 / 3.0).abs() < 1e-12, "{rate:?}");
     }
+    let by_seat: Vec<_> = result.seat_rates.iter().map(|rate| rate.mean).collect();
+    assert_eq!(by_seat, [0.5, 0.5, 0.0], "whoever sat there");
 }
 
 #[test]

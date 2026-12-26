@@ -11,6 +11,7 @@ AQUA = "#00b894"
 COLORS = [BLUE, ORANGE, AQUA]
 INK = "#191919"
 MUTED = "#666666"
+FAINT = "#b5b5b5"
 GRID = "#e7e7e7"
 SURFACE = "#ffffff"
 
@@ -65,6 +66,55 @@ def aggression_chart(*run_folders: Path) -> Figure:
     style = dict(frameon=False, labelcolor=MUTED)
     below = dict(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncols=len(entries))
     axes.legend(entries.values(), entries, **below, **style)
+    return figure
+
+
+def seat_chart(run_folder: Path) -> Figure:
+    """How far each seat is above or below an equal share of wins, for one `gf seats` run."""
+    share = 1 / pl.col("players")
+    seats = pl.read_json(Path(run_folder) / "seats.json").with_columns(
+        (pl.col("mean", "low", "high") / share - 1) * 100
+    )
+    first = seats.filter(pl.col("seat") == 1)
+    last = seats.filter(pl.col("seat") == pl.col("players"))
+    between = seats.filter(pl.col("seat").is_between(1, pl.col("players"), closed="none"))
+    games = seats["games"].min()
+
+    figure = Figure(figsize=(8, 4.8), dpi=200, facecolor=SURFACE, layout="constrained")
+    axes = figure.add_subplot(facecolor=SURFACE)
+    axes.axhline(0, color=MUTED, linewidth=1, linestyle=(0, (4, 3)), label="Equal share")
+    axes.scatter(
+        between["players"], between["mean"], s=30, color=FAINT, zorder=2, label="Seats in between"
+    )
+    for ends, name, color in [(first, "First to roll", BLUE), (last, "Last to roll", ORANGE)]:
+        axes.plot(
+            ends["players"], ends["mean"], color=color, linewidth=2, marker="o", markersize=8,
+            label=name,
+        )
+        axes.annotate(
+            f"{ends['mean'][-1]:+.0f}%",
+            (ends["players"][-1], ends["mean"][-1]),
+            xytext=(10, 0), textcoords="offset points", va="center", color=INK,
+        )
+    both = pl.concat([first, last])
+    axes.vlines(
+        both["players"], both["low"], both["high"],
+        color=INK, linewidth=1.5, zorder=4, label="95% interval",
+    )
+
+    axes.set_title("Win rate by seat, against an equal share", loc="left", color=INK, fontweight="bold")
+    axes.set_xlabel("Players", color=MUTED)
+    axes.set_ylabel(f"More or fewer wins, {games:,} games per table", color=MUTED)
+    axes.set_xticks(seats["players"].unique().sort())
+    axes.yaxis.set_major_formatter("{x:+.0f}%")
+    axes.grid(axis="y", color=GRID, linewidth=0.8)
+    axes.set_axisbelow(True)
+    axes.tick_params(colors=MUTED, length=0)
+    axes.spines[["top", "right", "left"]].set_visible(False)
+    axes.spines["bottom"].set_color(GRID)
+    axes.legend(
+        loc="upper center", bbox_to_anchor=(0.5, -0.14), ncols=5, frameon=False, labelcolor=MUTED
+    )
     return figure
 
 

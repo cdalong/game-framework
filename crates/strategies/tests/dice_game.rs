@@ -1,6 +1,6 @@
 use gf_components::dice::DiceCounts;
 use gf_core::{GameSeed, Strategy, play};
-use gf_games::dice_game::{DiceGame, DiceGameSettings, Then, keeps};
+use gf_games::dice_game::{DiceGame, DiceGameSettings, DiceGameView, Keep, Then, keeps};
 use gf_strategies::RandomBot;
 use gf_strategies::dice_game::{DiceGamePolicy, KeepRule, PolicyBot, Threshold};
 
@@ -113,4 +113,44 @@ fn bots_only_make_legal_moves() {
         }
         assert_eq!(finished, 1_000, "{name}");
     }
+}
+
+/// Banks only when the opponent it is shown has 3,000.
+struct WatchesFor3000;
+
+impl DiceGamePolicy for WatchesFor3000 {
+    fn decide(
+        &self,
+        _: &DiceGameSettings,
+        _me: u32,
+        opponent: u32,
+        _turn_points: u32,
+        _: &[Keep],
+    ) -> (usize, Then) {
+        let then = if opponent == 3_000 {
+            Then::Bank
+        } else {
+            Then::Roll
+        };
+        (0, then)
+    }
+}
+
+#[test]
+fn a_policy_at_a_bigger_table_watches_the_leader() {
+    let settings = DiceGameSettings::default();
+    let mut bot = PolicyBot {
+        policy: WatchesFor3000,
+        settings,
+    };
+    let view = DiceGameView {
+        me: 5_000,
+        opponents: vec![1_000, 3_000, 2_000],
+        turn_points: 0,
+        roll: DiceCounts::from_faces(&[1, 2, 3]),
+        offer: None,
+    };
+    let mut rng = GameSeed { run: 1, game: 0 }.strategy_rng(0);
+    let action = bot.choose(&view, &[], &mut rng);
+    assert_eq!(action.score().unwrap().1, Then::Bank);
 }

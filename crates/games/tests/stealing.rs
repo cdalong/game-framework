@@ -21,7 +21,7 @@ fn banks(
     points: u32,
 ) -> DiceGameState {
     let mut state = DiceGameState {
-        scores,
+        scores: scores.to_vec(),
         turn_points,
         dice: faces.len() as u8,
         ..game.start()
@@ -64,7 +64,7 @@ fn a_fresh_start_leaves_the_offer_behind() {
     let mut state = banks(&game, [2_000, 3_000], 300, &[1, 2, 3, 4], 100);
     game.apply(&mut state, &DiceGameAction::Fresh);
     let fresh = DiceGameState {
-        scores: [2_400, 3_000],
+        scores: vec![2_400, 3_000],
         current: 1,
         ..game.start()
     };

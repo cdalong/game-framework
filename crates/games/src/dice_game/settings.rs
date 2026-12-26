@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::Keep;
+use super::{Keep, PLAYERS};
 
 /// The house rules in play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,8 +14,8 @@ pub struct DiceGameSettings {
     pub target: u32,
     /// Points for 1-2-3-4-5-6 in one roll, or 0 to leave the straight out.
     pub straight: u32,
-    /// Whether a player on the board may carry on from what their opponent just banked, starting
-    /// with the same points and the dice that were left.
+    /// Whether a player on the board may carry on from what the player before them just banked,
+    /// starting with the same points and the dice that were left.
     pub stealing: bool,
     /// Whether every scoring die in a roll has to fit under the target. If together they would go
     /// past it, the roll loses the turn, even if keeping only some of them would have been safe.
@@ -49,6 +49,8 @@ pub enum SettingsError {
     ZeroTarget,
     #[error("entry ({entry}) must not be above the target ({target})")]
     EntryAboveTarget { entry: u32, target: u32 },
+    #[error("players must be between {} and {}, not {got}", PLAYERS.start(), PLAYERS.end())]
+    Players { got: usize },
 }
 
 impl DiceGameSettings {

@@ -157,7 +157,7 @@ Bots improve in stages, each compared with the one before:
 The game usually called Farkle. The owner calls it Dice. In code it is `dice_game`, because `dice` is the shared
 dice-rolling component; on the command line it is `dice`.
 
-Two players, six dice. Every row is a setting; these are the defaults.
+Two to eight players, six dice. Every row is a setting; these are the defaults.
 
 | Rule | Default | Source |
 |---|---|---|
@@ -170,6 +170,7 @@ Two players, six dice. Every row is a setting; these are the defaults.
 | After getting on the board | may keep rolling in the same turn | **(call)**; `cdalong/dice` forced a stop |
 | All six dice scored | may bank, or roll all six and keep the points | `cdalong/dice` |
 | Winning | exactly 10,000 | `cdalong/dice` |
+| End of the game | as soon as someone wins, even if others have had fewer turns | **(call)** |
 | Going over 10,000 | the turn ends at once and scores nothing | `cdalong/dice`; ending at once is a **(call)** |
 | Strict finish | off | rule described by the owner on 2026-12-25 |
 | Stealing | off | rules confirmed by the owner on 2026-12-25; unused in `cdalong/dice` |
@@ -185,6 +186,7 @@ With stealing on, a player who banks keeps the points, and the next player may t
 the dice left over, with the banked points counted in their own turn. If nothing scores they lose those
 points and the banker still has them. Otherwise they start fresh with six dice.
 
+- Only the very next player gets the offer. If they turn it down or may not steal, nobody else can. **(call)**
 - Only a player who is already on the board may steal.
 - If every die had scored, all six are offered.
 - Nothing is offered when the points would already take the player to 10,000 or past it.
@@ -268,8 +270,8 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 | 9. Camel Up | A later game for more than two players | Needs its own plan |
 | 10. Hosted app | Much later: an online app, with a database at that point | Needs its own design. Until then results stay in files |
 
-Not placed yet: Dice for up to eight players, requested by the owner on 2026-12-25. The question behind it is how much
-seat order matters as players are added. Perfect play is solved for two players only, so it would use simple rules.
+Built out of order: Dice for up to eight players, requested by the owner on 2026-12-25 to see how much seat order
+matters as players are added. `gf seats` measures it with simple rules, because perfect play is solved for two players only.
 
 Steps 1 to 3 are the first implementation plan. Steps 4 to 6 get a plan each.
 

@@ -28,7 +28,8 @@ pub trait DiceGamePolicy: Sync {
     }
 }
 
-/// Plays a policy as a [`Strategy`]. `settings` must match the game being played.
+/// Plays a policy as a [`Strategy`]. With more than two players, the policy is shown the highest
+/// score among its opponents. `settings` must match the game being played.
 #[derive(Clone, Debug)]
 pub struct PolicyBot<P> {
     pub policy: P,
@@ -42,10 +43,9 @@ impl<P: DiceGamePolicy + Send> Strategy<DiceGame> for PolicyBot<P> {
         _: &[DiceGameAction],
         _: &mut GameRng,
     ) -> DiceGameAction {
+        let opponent = view.opponents.iter().copied().max().unwrap_or_default();
         if let Some(offer) = view.offer {
-            let steals = self
-                .policy
-                .steals(&self.settings, view.me, view.opponent, offer);
+            let steals = self.policy.steals(&self.settings, view.me, opponent, offer);
             return if steals {
                 DiceGameAction::Steal
             } else {
@@ -53,13 +53,9 @@ impl<P: DiceGamePolicy + Send> Strategy<DiceGame> for PolicyBot<P> {
             };
         }
         let keeps = keeps(&self.settings, &view.roll);
-        let (index, then) = self.policy.decide(
-            &self.settings,
-            view.me,
-            view.opponent,
-            view.turn_points,
-            &keeps,
-        );
+        let (index, then) =
+            self.policy
+                .decide(&self.settings, view.me, opponent, view.turn_points, &keeps);
         DiceGameAction::Score {
             keep: keeps[index],
             then,

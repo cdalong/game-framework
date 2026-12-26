@@ -1,7 +1,9 @@
+import json
+
 import polars as pl
 import pytest
 
-from charts import aggression_chart
+from charts import aggression_chart, seat_chart
 
 
 def write_rates(folder, rows, baseline="threshold:1.0"):
@@ -112,3 +114,52 @@ def test_a_run_without_a_sweep_is_an_error(tmp_path):
     rates.write_parquet(tmp_path / "rates.parquet")
     with pytest.raises(ValueError, match="no aggression sweep"):
         aggression_chart(tmp_path)
+
+
+def write_seats(folder, tables):
+    """Saves a `gf seats` run. Each table is a list of win rates in seat order."""
+    rows = [
+        {
+            "players": len(rates),
+            "seat": seat,
+            "mean": mean,
+            "low": mean - 0.01,
+            "high": mean + 0.01,
+            "games": 1_000,
+            "unfinished": 0.0,
+        }
+        for rates in tables
+        for seat, mean in enumerate(rates, start=1)
+    ]
+    (folder / "seats.json").write_text(json.dumps(rows))
+
+
+@pytest.fixture
+def seat_axes(tmp_path):
+    write_seats(tmp_path, [[0.55, 0.45], [0.3, 0.26, 0.24, 0.2]])
+    return seat_chart(tmp_path).axes[0]
+
+
+def test_seats_are_compared_with_an_equal_share(seat_axes):
+    lines = {line.get_label(): line for line in seat_axes.lines}
+    first, last = lines["First to roll"], lines["Last to roll"]
+    assert list(first.get_xdata()) == [2, 4]
+    assert list(first.get_ydata()) == pytest.approx([10, 20])
+    assert list(last.get_ydata()) == pytest.approx([-10, -20])
+
+
+def test_seats_between_first_and_last_are_shown(seat_axes):
+    between = points(seat_axes, "Seats in between").get_offsets().tolist()
+    assert between == [pytest.approx([4, 4]), pytest.approx([4, -4])]
+
+
+def test_seat_intervals_are_drawn(seat_axes):
+    bars = points(seat_axes, "95% interval").get_segments()
+    ends = sorted([bar[0][0], bar[0][1], bar[1][1]] for bar in bars)
+    assert ends[1] == pytest.approx([2, 8, 12])
+    assert len(ends) == 4, "one each for the first and last at both tables"
+
+
+def test_an_equal_share_is_marked(seat_axes):
+    [even] = [line for line in seat_axes.lines if line.get_label() == "Equal share"]
+    assert list(even.get_ydata()) == [0, 0]

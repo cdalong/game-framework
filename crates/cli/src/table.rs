@@ -5,12 +5,13 @@ use std::error::Error;
 use std::sync::Arc;
 
 use clap::Args;
+use gf_core::Game;
 use gf_experiments::{Entrant, Factory};
 use gf_games::dice_game::{DiceGame, DiceGameSettings};
 use gf_strategies::RandomBot;
 use gf_strategies::dice_game::{DiceGamePolicy, Optimal, PolicyBot, Solution, solve};
 
-use crate::spec::{SpecError, StrategySpec, parse_strategy};
+use crate::spec::{StrategySpec, parse_strategy};
 
 /// House rules. Anything left out keeps its usual value.
 #[derive(Args)]
@@ -28,7 +29,8 @@ pub struct RuleArgs {
     /// Points for a straight, or 0 for none.
     #[arg(long, default_value_t = DiceGameSettings::default().straight)]
     straight: u32,
-    /// Let a player on the board carry on from the points and dice their opponent just banked.
+    /// Let a player on the board carry on from the points and dice the player before them
+    /// just banked.
     #[arg(long)]
     stealing: bool,
     /// Lose the turn on any roll whose scoring dice together would go past the target.
@@ -44,15 +46,16 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn new(rules: &RuleArgs) -> Result<Self, Box<dyn Error>> {
-        let game = DiceGame::new(DiceGameSettings {
+    pub fn new(rules: &RuleArgs, players: usize) -> Result<Self, Box<dyn Error>> {
+        let settings = DiceGameSettings {
             dice: rules.dice,
             entry: rules.entry,
             target: rules.target,
             straight: rules.straight,
             stealing: rules.stealing,
             strict_finish: rules.strict_finish,
-        })?;
+        };
+        let game = DiceGame::for_players(settings, players)?;
         Ok(Self {
             game,
             solution: OnceCell::new(),
@@ -60,10 +63,13 @@ impl Table {
     }
 
     /// Finds the strategy with this name.
-    pub fn entrant(&self, name: &str) -> Result<Entrant<DiceGame>, SpecError> {
+    pub fn entrant(&self, name: &str) -> Result<Entrant<DiceGame>, Box<dyn Error>> {
         let make: Factory<DiceGame> = match parse_strategy(name)? {
             StrategySpec::Random => Arc::new(|| Box::new(RandomBot)),
             StrategySpec::Threshold(rule) => self.bot(rule),
+            StrategySpec::Optimal if self.game.seats() != 2 => {
+                return Err("optimal is only worked out for two players".into());
+            }
             StrategySpec::Optimal => self.bot(Optimal(Arc::clone(self.solution()))),
         };
         Ok(Entrant {

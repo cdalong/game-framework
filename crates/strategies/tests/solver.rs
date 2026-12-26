@@ -42,7 +42,13 @@ fn one_five_needed() {
 type Position = ([u32; 2], usize, u32, u8, Option<Offer>);
 
 fn position(s: &DiceGameState) -> Position {
-    (s.scores, s.current, s.turn_points, s.dice, s.offer)
+    (
+        [s.scores[0], s.scores[1]],
+        s.current,
+        s.turn_points,
+        s.dice,
+        s.offer,
+    )
 }
 
 /// Where a chance event leads: its probability, and the positions the player can choose between.
@@ -186,7 +192,7 @@ fn matches_simple_solver_with_stealing() {
 
 /// What a position is worth to the player in seat 0, reading the solution's own tables.
 fn worth(solution: &Solution, game: &DiceGame, state: &DiceGameState) -> f64 {
-    let [me, opponent] = state.scores;
+    let (me, opponent) = (state.scores[0], state.scores[1]);
     if let Some(result) = game.result(state) {
         result[0]
     } else if state.current == 1 {
@@ -213,7 +219,7 @@ fn check_every_choice(solution: &Solution) {
     for _ in 0..2_000 {
         let me = score(&mut rng);
         let state = DiceGameState {
-            scores: [me, score(&mut rng)],
+            scores: vec![me, score(&mut rng)],
             current: 0,
             turn_points: rng.random_range(0..(10_000 - me) / 50) * 50,
             dice: rng.random_range(1..=6),

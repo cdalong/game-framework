@@ -14,7 +14,7 @@ fn game(strict_finish: bool) -> DiceGame {
 
 fn rolled(game: &DiceGame, score: u32, turn_points: u32, faces: &[u8]) -> DiceGameState {
     let mut state = DiceGameState {
-        scores: [score, 3_000],
+        scores: vec![score, 3_000],
         turn_points,
         dice: faces.len() as u8,
         ..game.start()
