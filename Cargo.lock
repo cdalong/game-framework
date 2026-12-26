@@ -546,6 +546,7 @@ dependencies = [
  "gf-games",
  "gf-strategies",
  "parquet",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",

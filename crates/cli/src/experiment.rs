@@ -6,9 +6,13 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 use clap::Args;
-use gf_experiments::{Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
-use gf_games::dice_game::{DiceGame, PLAYERS};
+use gf_core::Game;
+use gf_experiments::{
+    Entrant, Manifest, MatchConfig, MatchResult, RecordOptions, RunFolder, WinRate, sweep,
+};
+use gf_games::dice_game::PLAYERS;
 use gf_strategies::dice_game::{KeepRule, Threshold, cost, improve_rule};
+use serde::Serialize;
 
 use crate::MAX_CHOICES;
 use crate::spec::{Grid, rule_name, split_players};
@@ -29,21 +33,32 @@ pub struct BulkArgs {
     /// A new or empty folder for the results.
     #[arg(long)]
     out: PathBuf,
-    #[command(flatten)]
-    rules: RuleArgs,
 }
 
+/// `R` holds the options for the game's own rules.
 #[derive(Args)]
-pub struct MatchArgs {
-    /// One strategy per seat, separated by commas, such as threshold:1.0,random
+pub struct MatchArgs<R: Args> {
+    /// One strategy per seat, separated by commas, such as random,random
     #[arg(long)]
-    players: String,
+    pub players: String,
     /// Also save every choice made.
     #[arg(long)]
     decisions: bool,
     /// Also save this many games step by step.
     #[arg(long, default_value_t = 0)]
     replays: u32,
+    #[command(flatten)]
+    bulk: BulkArgs,
+    #[command(flatten)]
+    pub rules: R,
+}
+
+/// Options shared by every sweep.
+#[derive(Args)]
+pub struct TopArgs {
+    /// How many of the best settings to test again, and to play against each other.
+    #[arg(long, default_value_t = 3)]
+    top: usize,
     #[command(flatten)]
     bulk: BulkArgs,
 }
@@ -56,11 +71,10 @@ pub struct SweepArgs {
     /// The strategy that every setting plays against.
     #[arg(long, default_value = "threshold:1.0")]
     baseline: String,
-    /// How many of the best settings to test again, and to play against each other.
-    #[arg(long, default_value_t = 3)]
-    top: usize,
     #[command(flatten)]
-    bulk: BulkArgs,
+    sweep: TopArgs,
+    #[command(flatten)]
+    rules: RuleArgs,
 }
 
 #[derive(Args)]
@@ -73,42 +87,33 @@ pub struct SeatsArgs {
     max_players: u8,
     #[command(flatten)]
     bulk: BulkArgs,
+    #[command(flatten)]
+    rules: RuleArgs,
 }
 
 #[derive(Args)]
 pub struct BestRuleArgs {
     #[command(flatten)]
     bulk: BulkArgs,
+    #[command(flatten)]
+    rules: RuleArgs,
 }
 
-/// Plays one match and returns the text to print.
-pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
+/// Plays one match of Dice and returns the text to print.
+pub fn match_dice(args: &MatchArgs<RuleArgs>) -> Result<String, Box<dyn Error>> {
     let names = split_players(&args.players);
-    let table = Table::new(&args.bulk.rules, names.len())?;
-    let game = &table.game;
+    let table = Table::new(&args.rules, names.len())?;
     let entrants: Vec<_> = names
         .iter()
         .map(|name| table.entrant(name))
         .collect::<Result<_, _>>()?;
-
-    let mut folder = args.bulk.start(game)?;
-    let options = RecordOptions {
-        decisions: args.decisions,
-        replays: args.replays,
-    };
-    let result = folder.write_match("match", game, &entrants, &args.bulk.config(), &options)?;
-    folder.finish()?;
-
-    let mut text = String::new();
-    for (name, rate) in names.iter().zip(&result.rates) {
-        writeln!(text, "{}", describe(name, rate))?;
-    }
+    let (_, text) = args.run("dice", table.game.settings(), &table.game, &entrants)?;
     Ok(text)
 }
 
-/// Runs a sweep and returns the text to print.
+/// Sweeps aggression in Dice and returns the text to print.
 pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(&args.bulk.rules, 2)?;
+    let table = Table::new(&args.rules, 2)?;
     let game = &table.game;
     let baseline = table.entrant(&args.baseline)?;
     let settings: Vec<_> = args
@@ -117,31 +122,70 @@ pub fn sweep_dice(args: &SweepArgs) -> Result<String, Box<dyn Error>> {
         .iter()
         .map(|a| table.entrant(&format!("threshold:{a}")))
         .collect::<Result<_, _>>()?;
+    args.sweep
+        .run("dice", game.settings(), game, &settings, &baseline)
+}
 
-    let mut folder = args.bulk.start(game)?;
-    let config = args.bulk.config();
-    let result = sweep(game, &settings, &baseline, &config, args.top, &mut folder)?;
-    folder.finish()?;
+impl<R: Args> MatchArgs<R> {
+    /// Plays and records the match. Returns its result with the text to print.
+    pub fn run<G: Game>(
+        &self,
+        name: &str,
+        rules: &impl Serialize,
+        game: &G,
+        entrants: &[Entrant<G>],
+    ) -> Result<(MatchResult, String), Box<dyn Error>> {
+        let mut folder = self.bulk.start(name, rules)?;
+        let options = RecordOptions {
+            decisions: self.decisions,
+            replays: self.replays,
+        };
+        let result = folder.write_match("match", game, entrants, &self.bulk.config(), &options)?;
+        folder.finish()?;
 
-    let mut text = String::new();
-    writeln!(text, "Every setting against {}", baseline.name)?;
-    for (setting, rate) in settings.iter().zip(&result.first) {
-        writeln!(text, "{}", describe(&setting.name, rate))?;
+        let mut text = String::new();
+        for (entrant, rate) in entrants.iter().zip(&result.rates) {
+            writeln!(text, "{}", describe(&entrant.name, rate))?;
+        }
+        Ok((result, text))
     }
-    if !result.retest.is_empty() {
-        writeln!(text, "\nThe best again, on fresh seeds")?;
+}
+
+impl TopArgs {
+    /// Plays and records the sweep, and returns the text to print.
+    pub fn run<G: Game>(
+        &self,
+        name: &str,
+        rules: &impl Serialize,
+        game: &G,
+        settings: &[Entrant<G>],
+        baseline: &Entrant<G>,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut folder = self.bulk.start(name, rules)?;
+        let config = self.bulk.config();
+        let result = sweep(game, settings, baseline, &config, self.top, &mut folder)?;
+        folder.finish()?;
+
+        let mut text = String::new();
+        writeln!(text, "Every setting against {}", baseline.name)?;
+        for (setting, rate) in settings.iter().zip(&result.first) {
+            writeln!(text, "{}", describe(&setting.name, rate))?;
+        }
+        if !result.retest.is_empty() {
+            writeln!(text, "\nThe best again, on fresh seeds")?;
+        }
+        for (index, rate) in &result.retest {
+            writeln!(text, "{}", describe(&settings[*index].name, rate))?;
+        }
+        if !result.round_robin.is_empty() {
+            writeln!(text, "\nThe best against each other")?;
+        }
+        for (a, b, rate) in &result.round_robin {
+            let pair = format!("{} vs {}", settings[*a].name, settings[*b].name);
+            writeln!(text, "{}", describe(&pair, rate))?;
+        }
+        Ok(text)
     }
-    for (index, rate) in &result.retest {
-        writeln!(text, "{}", describe(&settings[*index].name, rate))?;
-    }
-    if !result.round_robin.is_empty() {
-        writeln!(text, "\nThe best against each other")?;
-    }
-    for (a, b, rate) in &result.round_robin {
-        let pair = format!("{} vs {}", settings[*a].name, settings[*b].name);
-        writeln!(text, "{}", describe(&pair, rate))?;
-    }
-    Ok(text)
 }
 
 /// Gives everyone the same strategy, so that only the order of play sets them apart, and returns
@@ -151,13 +195,13 @@ pub fn seats_dice(args: &SeatsArgs) -> Result<String, Box<dyn Error>> {
     let mut tables = Vec::new();
     // The largest first, so that a strategy that only suits two is refused before any long work.
     for players in sizes.rev() {
-        let table = Table::new(&args.bulk.rules, players)?;
+        let table = Table::new(&args.rules, players)?;
         let entrants = vec![table.entrant(&args.strategy)?; players];
         tables.push((table, entrants));
     }
     tables.reverse();
 
-    let mut folder = args.bulk.start(&tables[0].0.game)?;
+    let mut folder = args.bulk.start("dice", tables[0].0.game.settings())?;
     let config = args.bulk.config();
     let options = RecordOptions::default();
     let mut text = format!("Everyone plays {}\n", args.strategy);
@@ -202,8 +246,8 @@ const STARTS_WITH_STEALING: [(f64, KeepRule); 1] = [(1.0, KeepRule::All)];
 
 /// Searches for the best simple rule, checks it by simulation, and returns the text to print.
 pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
-    let table = Table::new(&args.bulk.rules, 2)?;
-    let mut folder = args.bulk.start(&table.game)?;
+    let table = Table::new(&args.rules, 2)?;
+    let mut folder = args.bulk.start("dice", table.game.settings())?;
     let solution = table.solution();
     let mut text = String::new();
     let first = solution.first_player_win() * 100.0;
@@ -266,7 +310,7 @@ pub fn best_rule_dice(args: &BestRuleArgs) -> Result<String, Box<dyn Error>> {
     Ok(text)
 }
 
-fn describe(name: &str, rate: &WinRate) -> String {
+pub fn describe(name: &str, rate: &WinRate) -> String {
     let warning = if rate.flagged() { ", not reliable" } else { "" };
     format!(
         "  {name:<32} {:5.1}%  ({:.1}% to {:.1}%)  {} games, {:.1}% unfinished{warning}",
@@ -287,10 +331,10 @@ impl BulkArgs {
         }
     }
 
-    fn start(&self, game: &DiceGame) -> Result<RunFolder, Box<dyn Error>> {
+    fn start(&self, game: &str, rules: &impl Serialize) -> Result<RunFolder, Box<dyn Error>> {
         let manifest = Manifest {
-            game: "dice".into(),
-            settings: serde_json::to_value(game.settings())?,
+            game: game.into(),
+            settings: serde_json::to_value(rules)?,
             run_seed: self.seed,
             games: self.games,
             max_choices: MAX_CHOICES,
