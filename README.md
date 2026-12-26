@@ -132,7 +132,7 @@ Results go into a new folder, and existing results are never overwritten:
 
 Findings so far:
 
-- [In Camel Up, bet on the race before anyone looks sure to win](docs/findings/camel-up-betting.md).
+- [In Camel Up, wait until the leader is on space 14 before backing it by eye](docs/findings/camel-up-betting.md).
 - [In Connect Four, playing the middle beats thinking six moves ahead](docs/findings/connect-four-middle.md).
 - [Rolling first matters more as players are added](docs/findings/seat-order.md).
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).
