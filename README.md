@@ -2,7 +2,7 @@
 
 An engine for simulating board, card and dice games, to find out which strategies work.
 
-One game is playable so far: **Dice**, the game usually called Farkle. The
+Two games are playable so far: **Dice**, the game usually called Farkle, and **Connect Four**. The
 [design](docs/superpowers/specs/2026-12-24-game-framework-design.md) covers the rules in play and what comes next.
 
 ## Setup
@@ -34,6 +34,22 @@ House rules are options on every command: `--dice`, `--entry`, `--target`, `--st
 banked. That player keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
 dice together would go past the target, even if keeping only some of them would have been safe.
 
+### Connect Four
+
+```sh
+cargo run --release -- play connect-four --players lookahead:4:centre,random --seed 42
+```
+
+This prints every move and the final board, with X for the first player and O for the second.
+
+| Strategy | How it plays |
+|---|---|
+| `random` | Picks any open column |
+| `lookahead:<moves>` | Tries every line of play this many moves ahead, from 0 to 12, counting both players' moves. `1` takes a win, `2` also blocks one. Picks at random between columns that look equally good. From about 8 upwards it is slow |
+| `lookahead:<moves>:centre` | The same, but picks the most central of the columns that look equally good |
+
+`--columns`, `--rows` and `--connect` change the board and how many in a row win.
+
 ## Compare strategies
 
 ```sh
@@ -59,6 +75,14 @@ cargo run --release -- seats dice --games 1000000 --out results/seats
 `seats` measures how much the order of play matters. Everyone plays the same strategy, at every table
 from two players to eight, and it prints the win rate of each seat.
 
+`match` and `sweep` play Connect Four too. There, `sweep` tries looking further and further ahead, and a
+draw counts as half a win:
+
+```sh
+cargo run --release -- match connect-four --players lookahead:2:centre,lookahead:6 --out results/middle
+cargo run --release -- sweep connect-four --lookahead 0:6:1 --baseline lookahead:2 --out results/ahead
+```
+
 Results go into a new folder, and existing results are never overwritten:
 
 | File | Holds |
@@ -73,6 +97,7 @@ Results go into a new folder, and existing results are never overwritten:
 
 Findings so far:
 
+- [In Connect Four, playing the middle beats thinking six moves ahead](docs/findings/connect-four-middle.md).
 - [Rolling first matters more as players are added](docs/findings/seat-order.md).
 - [Rolling more aggressively doesn't help](docs/findings/aggression.md).
 - [9,800 is the best score to stop on when a roll can score too much](docs/findings/stopping-short.md).
@@ -95,7 +120,7 @@ Each crate may use only the ones above it. `analysis` holds the Python.
 | Crate | Holds |
 |---|---|
 | `crates/core` | What a game and a strategy must provide, seeded randomness, and the runner that plays one game |
-| `crates/components` | Parts that games share, such as dice |
+| `crates/components` | Parts that games share, such as dice and boards |
 | `crates/games` | The rules of each game, and nothing else |
 | `crates/strategies` | Bots, the exact solver for Dice and the search for the best simple rule |
 | `crates/experiments` | Many games at once, win rates, sweeps and recording |
