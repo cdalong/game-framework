@@ -51,7 +51,7 @@ A Cargo workspace with one crate per layer, so the compiler enforces the directi
 | Crate | Holds | May depend on |
 |---|---|---|
 | `core` | Game contract, strategy contract, game runner, seeded randomness, event hook | nothing here |
-| `components` | Dice and boards now; decks and tracks when a game needs them | `core` |
+| `components` | Dice and boards now; decks when a game needs them | `core` |
 | `games` | Rules only, one module per game | `core`, `components` |
 | `strategies` | Generic bots, plus per-game bots | `core`, `games` |
 | `experiments` | Matchups, sweeps, parallel runs, statistics, recording | all above |
@@ -239,13 +239,41 @@ Built on 2026-12-26 as step 4, with these results:
   written for this game. It gives the general tree search of step 6 an opponent to be measured against.
 - On the command line, each game now has its own options, so house rules for Dice are refused for Connect Four.
 
-## Third game: Kuhn poker
+## Third game: Camel Up
 
-Kuhn poker, chosen by the owner on 2026-12-24. Two players each put in one chip and are dealt one card from
+Chosen by the owner, who moved it ahead of Kuhn poker on 2026-12-26. Two to eight players bet on a race between five
+camels that ride on each other's backs. The rules are the
+[first edition](https://www.ultraboardgames.com/camel-up/game-rules.php), on a track of 16 spaces.
+
+Built on 2026-12-26 as step 5, with these results:
+
+- **It needed no change to `core` or `experiments`**, although it is the first game with hidden information. A view shows
+  who placed each race card, but the camel only to the player who placed it.
+- The track, with its stacks and desert tiles, lives in the game itself. No other game would share it yet.
+- A leg has at most 29,160 ways to play out, so the bots work out its odds exactly. The odds for the whole race are
+  estimated by running it 500 times.
+- The bots are Roller, which only rolls, and Bettor. Bettor takes the bet that should pay most if that is enough
+  coins, and can also bet on the race and place its desert tile.
+
+The rules leave some cases open. These readings are **(call)**:
+
+| Case | Reading |
+|---|---|
+| Camels that start on the same space | They stack in the order their dice come out |
+| Several gains and losses in one scoring | They are added up first. Nobody goes below 0 coins |
+| How many coins a player has | Every bot can see it, because everything that pays coins happens in the open |
+| Desert tile | Moving it means moving to a different space, so it can't be turned over in place |
+| Equal coins at the end | The win is shared |
+| Who goes first | Seat 1. Seats rotate between games |
+
+## Kuhn poker, set aside
+
+Chosen by the owner on 2026-12-24 as the third game, and skipped on 2026-12-26 in favour of Camel Up. This is kept in case
+it is wanted later. Two players each put in one chip and are dealt one card from
 a jack, queen and king. The first player checks or bets one more chip. Facing a bet, a player calls or
 folds. After a check, the second player may check or bet. If nobody folds, the higher card wins the pot.
 
-- It is the first game with hidden information, so it tests that a view hides the other player's card.
+- It has hidden information, so it tests that a view hides the other player's card.
 - It adds a deck to `components`, the first use of dealing without replacement.
 - Its best play is known: the first player loses 1/18 of a chip per game on average. That gives a target to check against.
 - It is played for stakes. With a plain win or loss as the result, folding would never be right and
@@ -276,12 +304,11 @@ folds. After a check, the second player may check or bet. If nobody folds, the h
 | 2. First answer | Matchups, sweeps, parallel runs, recording, Python notebook | A chart shows win rate against aggression, with confidence intervals |
 | 3. Perfect play | Solver, Optimal, strategy cost | Every solver test passes, and the best simple rule has a known cost |
 | 4. Prove it's generic | Connect Four and a board component | It runs through the same runner and experiments; any core changes are written down |
-| 5. A card game | Kuhn poker and a deck component | It runs through the same runner and experiments, no view reveals a hidden card, and the known best play gives the known value |
+| 5. Camel Up | A race with betting, for two to eight players | It runs through the same runner and experiments, no view reveals another player's race card, and the leg odds match the rules played out |
 | 6. Bots that search | Tree search | It beats Random at Dice and Connect Four, and its Dice cost is measured |
 | 7. See it | Browser UI for replays and charts | Needs its own design |
 | 8. Self-taught bots | Learned evaluators | Needs its own design |
-| 9. Camel Up | A later game for more than two players | Needs its own plan |
-| 10. Hosted app | Much later: an online app, with a database at that point | Needs its own design. Until then results stay in files |
+| 9. Hosted app | Much later: an online app, with a database at that point | Needs its own design. Until then results stay in files |
 
 Built out of order: Dice for up to eight players, requested by the owner on 2026-12-25 to see how much seat order
 matters as players are added. `gf seats` measures it with simple rules, because perfect play is solved for two players only.
