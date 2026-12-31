@@ -34,6 +34,19 @@ House rules are options on every command: `--dice`, `--entry`, `--target`, `--st
 banked. That player keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
 dice together would go past the target, even if keeping only some of them would have been safe.
 
+## Learn the best move
+
+The Dice trainer is a page for a phone where you play against perfect play, with `--stealing` and
+`--strict-finish` on. Every roll shows the best move and the win chance of every choice, or hides them until you
+have chosen. Building it needs [rustup](https://rustup.rs), and running its tests needs [Node](https://nodejs.org) 22.
+
+```sh
+trainer/build.sh
+python3 -m http.server --directory results/trainer
+```
+
+Then open <http://localhost:8000>. The page needs no server of its own: any place that serves files will do.
+
 ## Compare strategies
 
 ```sh
@@ -100,6 +113,9 @@ Each crate may use only the ones above it. `analysis` holds the Python.
 | `crates/strategies` | Bots, the exact solver for Dice and the search for the best simple rule |
 | `crates/experiments` | Many games at once, win rates, sweeps and recording |
 | `crates/cli` | The `gf` command |
+| `crates/trainer` | The coach behind the Dice trainer, compiled for the browser |
+
+`trainer` holds the trainer's page and its tests.
 
 ## Checks
 
@@ -108,6 +124,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 (cd analysis && uv run pytest)
+trainer/build.sh && (cd trainer && npm ci && npx playwright install chromium && npm test)
 ```
 
 GitHub runs the same checks on every pull request and on `main` (`.github/workflows/ci.yml`).

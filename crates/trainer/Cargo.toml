@@ -1,0 +1,22 @@
+[package]
+name = "gf-trainer"
+description = "Coaches a person playing Dice, for the page in trainer/"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gf-components.workspace = true
+gf-core.workspace = true
+gf-games.workspace = true
+gf-strategies.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rayon.workspace = true

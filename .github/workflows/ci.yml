@@ -63,3 +63,31 @@ jobs:
 
       - name: Test
         run: uv run pytest
+
+  trainer:
+    name: Dice trainer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build
+        run: trainer/build.sh
+
+      - name: Install
+        working-directory: trainer
+        run: npm ci --ignore-scripts
+
+      # The runner already has Chrome, so there is no browser to download.
+      - name: Test
+        working-directory: trainer
+        env:
+          BROWSER_CHANNEL: chrome
+        run: npm test

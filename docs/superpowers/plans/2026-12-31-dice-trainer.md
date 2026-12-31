@@ -24,14 +24,14 @@ to WebAssembly. The page sends it a position as JSON and draws the reply.
 
 ## Tasks
 
-- [ ] **1. Save and rebuild** (`gf-strategies`, `saved.rs`). `Solution::starts() -> Vec<f32>`,
+- [x] **1. Save and rebuild** (`gf-strategies`, `saved.rs`). `Solution::starts() -> Vec<f32>`,
   `Solution::steals(score) -> Vec<u16>`, `Saved::new`, `Saved::add_steals`, `Saved::turn(me, opponent) -> Option<TurnTable>`,
   `TurnTable::value(turn_points, keep, then) -> f64`. Test: rebuilt turns match the solution to within 0.00002 for every
   roll at a spread of scores, for all four mixes of the two house rules.
-- [ ] **2. Coach** (`gf-trainer`). `Coach::handle(&str) -> String` takes `look`, `roll` and `act` requests. Tests: choices are the
+- [x] **2. Coach** (`gf-trainer`). `Coach::handle(&str) -> String` takes `look`, `roll` and `act` requests. Tests: choices are the
   game's legal actions, values match the solver, equal picks are accepted, impossible positions are refused, and two
   perfect players finish whole games.
-- [ ] **3. Build** (`trainer/build.sh`): the page, the compiled coach and the data in one folder.
-- [ ] **4. Page** (`trainer/index.html`, `app.js`, `engine.js`, `record.js`). Node tests for the record, and browser tests that play
+- [x] **3. Build** (`trainer/build.sh`): the page, the compiled coach and the data in one folder.
+- [x] **4. Page** (`trainer/index.html`, `app.js`, `coach.js`, `words.js`, `record.js`). Node tests for the record and the words, and browser tests that play
   whole games, reload mid-turn, lose the network and practise a position.
-- [ ] **5. CI and README**, then publish.
+- [x] **5. CI and README**, then publish.
