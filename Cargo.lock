@@ -593,6 +593,7 @@ dependencies = [
 name = "gf-trainer"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "gf-components",
  "gf-core",
  "gf-games",

@@ -6,11 +6,11 @@ import { read, turnStart } from './built.js';
 test('advice needs only the saved scores in play', async () => {
   const asked = [];
   const coach = await openCoach((path) => { asked.push(path); return read(path); });
-  assert.deepEqual(asked.sort(), ['data/starts.bin', 'gf_trainer.wasm']);
+  assert.deepEqual(asked.sort(), ['data/starts.txt', 'gf_trainer.wasm']);
 
   const position = { ...turnStart([4200, 5100]), roll: [2, 0, 1, 1, 1, 1] };
   const reply = await coach.ask({ op: 'look', position });
-  assert.equal(asked.at(-1), 'data/steals-5100.bin');
+  assert.equal(asked.at(-1), 'data/steals-5100.txt');
   assert.deepEqual(reply.choices[0].dice, [[1, 0, 0, 0, 0, 0]]);
   assert.equal(reply.choices[0].kind, 'roll');
   assert.equal((100 * reply.win).toFixed(1), '41.1');

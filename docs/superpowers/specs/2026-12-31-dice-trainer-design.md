@@ -19,9 +19,9 @@ Left out: more than two players, other house rules, and history shared between d
 ## Approaches
 
 1. **A page with saved answers (chosen).** Solving takes 25 seconds on one core and 380 MB, too much for a phone. The
-   chance of winning from the start of a turn (160 KB) and from every stolen position (32 MB) are saved. Any turn
+   chance of winning from the start of a turn (210 KB) and from every stolen position (36 MB) are saved. Any turn
    can be worked out from those in the page. The second table is split by the score of the player who might
-   steal, so a turn needs one piece of about 160 KB.
+   steal, so a turn needs one piece of about 200 KB.
 2. **A trainer in the terminal.** Quicker to build, but not usable on a phone.
 3. **A hosted app.** Much more to build and run.
 

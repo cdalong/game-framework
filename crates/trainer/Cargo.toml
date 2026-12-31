@@ -10,6 +10,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+base64.workspace = true
 gf-components.workspace = true
 gf-core.workspace = true
 gf-games.workspace = true

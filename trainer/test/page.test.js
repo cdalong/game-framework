@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { openCoach } from '../page/coach.js';
 import { read, turnStart } from './built.js';
 
-const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', bin: 'application/octet-stream' };
+const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', txt: 'text/plain' };
 const KEY = 'dice-trainer';
 let server, browser, address;
 
