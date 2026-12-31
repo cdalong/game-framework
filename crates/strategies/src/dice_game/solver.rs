@@ -100,22 +100,10 @@ impl Solution {
         (for_a, guess)
     }
 
-    /// What banking is worth by turn total, up to the total that wins, and by dice left less one.
-    /// Zero where it isn't allowed, which is never better than rolling.
     fn bank_values(&self, me: usize, opponent: usize) -> Vec<[f64; 6]> {
-        let entry = steps(self.settings.entry);
-        let fresh = &self.starts[opponent * self.target..][..self.target];
-        (0..=self.target - me)
-            .map(|turn| match me + turn {
-                _ if me == 0 && turn < entry => [0.0; 6],
-                score if score == self.target => [1.0; 6],
-                score if self.settings.stealing && offered(self.target, opponent, turn) => {
-                    let stolen = &self.turn_at(opponent, score).rolls[turn];
-                    stolen.map(|stolen| 1.0 - f64::max(stolen, fresh[score]))
-                }
-                score => [1.0 - fresh[score]; 6],
-            })
-            .collect()
+        let fresh = |score| self.starts[opponent * self.target + score];
+        let stolen = |score, turn: usize| self.turn_at(opponent, score).rolls[turn];
+        bank_values(&self.settings, me, opponent, fresh, stolen)
     }
 
     fn turn_at(&self, me: usize, opponent: usize) -> &TurnTable {
@@ -125,6 +113,33 @@ impl Solution {
             TurnTable::new(&self.settings, &self.groups, bank, nothing)
         })
     }
+}
+
+/// What banking is worth by turn total, up to the total that wins, and by dice left less one.
+/// Zero where it isn't allowed, which is never better than rolling.
+///
+/// `fresh` is the opponent's chance of winning from a new turn once this player has the score given,
+/// and `stolen` is the same for carrying on from the turn total given, by dice less one.
+pub(super) fn bank_values(
+    settings: &DiceGameSettings,
+    me: usize,
+    opponent: usize,
+    fresh: impl Fn(usize) -> f64,
+    stolen: impl Fn(usize, usize) -> [f64; 6],
+) -> Vec<[f64; 6]> {
+    let target = steps(settings.target);
+    let entry = steps(settings.entry);
+    (0..=target - me)
+        .map(|turn| match me + turn {
+            _ if me == 0 && turn < entry => [0.0; 6],
+            score if score == target => [1.0; 6],
+            score if settings.stealing && offered(target, opponent, turn) => {
+                let fresh = fresh(score);
+                stolen(score, turn).map(|stolen| 1.0 - f64::max(stolen, fresh))
+            }
+            score => [1.0 - fresh(score); 6],
+        })
+        .collect()
 }
 
 /// Whether the rules let a player on `score` steal a turn of `points`. All are in steps. A turn of
@@ -177,7 +192,7 @@ pub struct TurnTable {
 }
 
 impl TurnTable {
-    fn new(
+    pub(super) fn new(
         settings: &DiceGameSettings,
         groups: &[Vec<Group>],
         bank: Vec<[f64; 6]>,
@@ -231,6 +246,11 @@ impl TurnTable {
             Then::Bank => self.bank[turn][usize::from(keep.next_dice) - 1],
             Then::Roll => self.rolls[turn][usize::from(keep.next_dice) - 1],
         }
+    }
+
+    /// The chance of winning after keeping `keep` on top of `turn_points` and then banking or rolling.
+    pub fn value(&self, turn_points: u32, keep: &Keep, then: Then) -> f64 {
+        self.after(steps(turn_points), keep, then)
     }
 
     /// The chance of winning when about to roll `dice` dice with `turn_points` set aside.

@@ -607,6 +607,7 @@ dependencies = [
  "gf-games",
  "rand",
  "rayon",
+ "thiserror",
 ]
 
 [[package]]
