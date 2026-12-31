@@ -58,6 +58,8 @@ pub struct CribbageView {
     pub thrown: Option<[Card; 2]>,
     pub starter: Option<Card>,
     pub plays: Vec<(Seat, Card)>,
+    /// The cards of the current count, which are the last of `plays`.
+    pub pile: Vec<Card>,
 }
 
 /// Who counts what, in order: the non-dealer's hand, the dealer's hand, then the crib.
@@ -220,6 +222,7 @@ impl Game for Cribbage {
     }
 
     fn view(&self, s: &CribbageState, seat: Seat) -> CribbageView {
+        let piled = s.pegging.map_or(0, |pegging| pegging.pile().len());
         CribbageView {
             me: seat,
             dealer: s.dealer,
@@ -228,6 +231,10 @@ impl Game for Cribbage {
             thrown: s.thrown[seat],
             starter: s.starter,
             plays: s.plays.clone(),
+            pile: s.plays[s.plays.len() - piled..]
+                .iter()
+                .map(|(_, card)| *card)
+                .collect(),
         }
     }
 

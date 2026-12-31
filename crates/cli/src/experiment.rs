@@ -6,7 +6,8 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 use clap::Args;
-use gf_experiments::{Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
+use gf_core::{Game, RunError};
+use gf_experiments::{Entrant, Manifest, MatchConfig, RecordOptions, RunFolder, WinRate, sweep};
 use gf_games::dice_game::{DiceGame, PLAYERS};
 use gf_strategies::dice_game::{KeepRule, Threshold, cost, improve_rule};
 
@@ -91,19 +92,48 @@ pub fn match_dice(args: &MatchArgs) -> Result<String, Box<dyn Error>> {
         .map(|name| table.entrant(name))
         .collect::<Result<_, _>>()?;
 
-    let mut folder = args.bulk.start(game)?;
+    let settings = serde_json::to_value(game.settings())?;
+    run_match(args, "dice", &settings, game, &entrants)
+}
+
+/// Plays a match of any game and returns the text to print.
+pub fn run_match<G: Game>(
+    args: &MatchArgs,
+    game_name: &str,
+    settings: &serde_json::Value,
+    game: &G,
+    entrants: &[Entrant<G>],
+) -> Result<String, Box<dyn Error>> {
+    if entrants.len() != game.seats() {
+        // Found before the folder for the results is made.
+        return Err(Box::new(RunError::SeatCount {
+            expected: game.seats(),
+            got: entrants.len(),
+        }));
+    }
+    let mut folder = args.bulk.start_game(game_name, settings.clone())?;
     let options = RecordOptions {
         decisions: args.decisions,
         replays: args.replays,
     };
-    let result = folder.write_match("match", game, &entrants, &args.bulk.config(), &options)?;
+    let result = folder.write_match("match", game, entrants, &args.bulk.config(), &options)?;
     folder.finish()?;
 
     let mut text = String::new();
-    for (name, rate) in names.iter().zip(&result.rates) {
-        writeln!(text, "{}", describe(name, rate))?;
+    for (entrant, rate) in entrants.iter().zip(&result.rates) {
+        writeln!(text, "{}", describe(&entrant.name, rate))?;
     }
     Ok(text)
+}
+
+impl MatchArgs {
+    pub fn players(&self) -> &str {
+        &self.players
+    }
+
+    pub fn rules(&self) -> &RuleArgs {
+        &self.bulk.rules
+    }
 }
 
 /// Runs a sweep and returns the text to print.
@@ -288,9 +318,17 @@ impl BulkArgs {
     }
 
     fn start(&self, game: &DiceGame) -> Result<RunFolder, Box<dyn Error>> {
+        self.start_game("dice", serde_json::to_value(game.settings())?)
+    }
+
+    fn start_game(
+        &self,
+        game: &str,
+        settings: serde_json::Value,
+    ) -> Result<RunFolder, Box<dyn Error>> {
         let manifest = Manifest {
-            game: "dice".into(),
-            settings: serde_json::to_value(game.settings())?,
+            game: game.into(),
+            settings,
             run_seed: self.seed,
             games: self.games,
             max_choices: MAX_CHOICES,

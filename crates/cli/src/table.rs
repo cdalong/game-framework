@@ -38,6 +38,24 @@ pub struct RuleArgs {
     strict_finish: bool,
 }
 
+impl RuleArgs {
+    fn settings(&self) -> DiceGameSettings {
+        DiceGameSettings {
+            dice: self.dice,
+            entry: self.entry,
+            target: self.target,
+            straight: self.straight,
+            stealing: self.stealing,
+            strict_finish: self.strict_finish,
+        }
+    }
+
+    /// Whether every rule has its usual value.
+    pub fn are_usual(&self) -> bool {
+        self.settings() == DiceGameSettings::default()
+    }
+}
+
 /// A game with its rules settled, ready for players.
 pub struct Table {
     pub game: DiceGame,
@@ -47,15 +65,7 @@ pub struct Table {
 
 impl Table {
     pub fn new(rules: &RuleArgs, players: usize) -> Result<Self, Box<dyn Error>> {
-        let settings = DiceGameSettings {
-            dice: rules.dice,
-            entry: rules.entry,
-            target: rules.target,
-            straight: rules.straight,
-            stealing: rules.stealing,
-            strict_finish: rules.strict_finish,
-        };
-        let game = DiceGame::for_players(settings, players)?;
+        let game = DiceGame::for_players(rules.settings(), players)?;
         Ok(Self {
             game,
             solution: OnceCell::new(),
