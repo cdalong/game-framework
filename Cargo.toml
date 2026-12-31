@@ -16,10 +16,11 @@ gf-strategies = { path = "crates/strategies" }
 gf-experiments = { path = "crates/experiments" }
 
 # Pinned exactly: recorded seeds depend on the output of these two.
-rand = "=0.10.5"
+rand = { version = "=0.10.5", default-features = false }
 rand_chacha = "=0.10.1"
 
 arrow = { version = "60.2", default-features = false }
+base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 parquet = { version = "60.2", default-features = false, features = ["arrow", "snap"] }
 rayon = "1.12"

@@ -12,3 +12,4 @@ gf-core.workspace = true
 gf-games.workspace = true
 rand.workspace = true
 rayon.workspace = true
+thiserror.workspace = true
