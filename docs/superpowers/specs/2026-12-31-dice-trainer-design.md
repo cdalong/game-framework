@@ -6,7 +6,10 @@ roll. It is for learning the best move, so every choice shows its chance of winn
 ## What it does
 
 - **The best move shows straight away**, with its win chance. A switch hides it until the player has chosen.
-- **After each choice**, the page says what it cost compared with the best one.
+- **Every choice is explained:** how the turn can end, the chance that this roll loses it, the average bank, and the win
+  chance after each. For a bank, what the opponent can do with the dice left. The best move is compared in words
+  with the best of the other sort (bank or roll) and with another way to do the same.
+- **After each choice**, the page says what it cost compared with the best one, and why.
 - **One opponent, who plays perfectly.** Its turn plays out step by step and stays on screen.
 - **The owner's table rules:** `stealing` and `strict_finish` on, everything else at its default. Whether to steal is
   coached like any other choice.

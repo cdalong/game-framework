@@ -2,6 +2,7 @@
 
 import { openCoach, Refused } from './coach.js';
 import { cost, emptyRecord, isBest, note, summary } from './record.js';
+import { compare, endings, facts, rivals } from './why.js';
 import { describe, diceWord, faces, findChoice, percent, points } from './words.js';
 
 const KEY = 'dice-trainer';
@@ -140,8 +141,11 @@ async function choose(kind) {
   const reply = await coach.ask({ op: 'act', position, kind, dice });
   const hidden = state.hide && !revealed;
   state.record = note(state.record, { choices, choice, hidden, position });
+  const lost = cost(choices, choice);
+  const move = (one) => ({ choice: one, detail: coach.explain(position, choices.indexOf(one)) });
+  const why = lost ? compare(move(choices[0]), move(choice)) : '';
   const chosen = choice.dice.length ? { ...choice, dice: [dice] } : choice;
-  state.feedback = { chosen, best: choices[0], lost: cost(choices, choice), only: choices.length === 1 };
+  state.feedback = { chosen, best: choices[0], lost, why, only: choices.length === 1 };
   moveTo(reply);
   state.theirs = [];
   return reply.phase === 'roll' && reply.position.current === 0 ? roll : null;
@@ -295,22 +299,74 @@ function drawActions() {
 function drawAdvice() {
   show('advice', yourChoice());
   show('all', answerShown());
-  if (!yourChoice()) return;
+  if (!yourChoice()) {
+    show('why', false);
+    return;
+  }
   const shown = answerShown();
   const best = view.choices[0];
   $('advice').querySelector('strong').textContent = shown ? describe(best) : 'Hidden until you choose';
   $('advice').querySelector('span').textContent = shown ? `Best move, ${percent(best.win)} to win` : 'Best move';
   show('pick', shown && view.phase === 'choose');
   show('reveal', !shown);
-  $('options').replaceChildren(...(shown ? view.choices : []).map((choice) => {
+  drawWhy(shown);
+  $('options').replaceChildren(...(shown ? view.choices : []).map((choice, index) => {
     const item = document.createElement('li');
-    const bar = document.createElement('u');
-    const fill = document.createElement('i');
-    fill.style.width = `${100 * choice.win}%`;
-    bar.append(fill);
-    item.append(element('span', describe(choice)), element('b', percent(choice.win)), bar);
+    const more = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.append(element('span', describe(choice)), element('b', percent(choice.win)), bar(choice.win));
+    more.append(summary);
+    // Worked out only when opened, because a long list takes a phone a moment.
+    more.ontoggle = () => { if (more.open && more.children.length === 1) more.append(breakdown(index)); };
+    item.append(more);
     return item;
   }));
+}
+
+function bar(share, className = '') {
+  const track = element('u', '', className);
+  const fill = document.createElement('i');
+  fill.style.width = `${100 * share}%`;
+  track.append(fill);
+  return track;
+}
+
+const explained = (index) => ({ choice: view.choices[index], detail: coach.explain(view.position, index) });
+
+/** How the turn can end after a choice, and the numbers behind its win chance. */
+function breakdown(index) {
+  const move = explained(index);
+  const box = element('div', '', 'breakdown');
+  const ends = endings(move.detail, TARGET - view.position.scores[0]);
+  if (ends.length) {
+    const list = document.createElement('ul');
+    list.append(...ends.map(([name, chance]) => {
+      const item = document.createElement('li');
+      item.append(element('span', name), element('b', percent(chance)), bar(chance, name === 'Turn lost' ? 'lost' : ''));
+      return item;
+    }));
+    box.append(element('h3', 'How your turn ends'), list);
+  }
+  const table = document.createElement('table');
+  for (const pair of facts(move)) {
+    const row = document.createElement('tr');
+    row.append(...pair.map((cell) => element('td', cell)));
+    table.append(row);
+  }
+  box.append(table);
+  return box;
+}
+
+function drawWhy(shown) {
+  show('why', shown);
+  if (!shown) return;
+  const reasons = rivals(view.choices).map((index) => {
+    const rival = explained(index);
+    const text = element('p', '');
+    text.append(element('b', `Over “${describe(rival.choice)}”: `), compare(explained(0), rival));
+    return text;
+  });
+  $('reasons').replaceChildren(...(reasons.length ? reasons : [element('p', 'It is the only choice.')]), breakdown(0));
 }
 
 const pointsLost = (lost) => {
@@ -322,13 +378,13 @@ function drawFeedback() {
   const { feedback } = state;
   show('feedback', feedback);
   if (!feedback) return;
-  const { chosen, best, lost, only } = feedback;
+  const { chosen, best, lost, why, only } = feedback;
   const parts = [`You chose: ${describe(chosen)}. `];
   if (only) parts.push('It was the only choice.');
   else if (!lost) parts.push(element('b', 'Best move.'));
   else {
     parts.push(element('b', `That cost ${pointsLost(lost)} of win chance.`));
-    parts.push(` Best was: ${describe(best)} (${percent(best.win)}).`);
+    parts.push(` Best was: ${describe(best)} (${percent(best.win)}). ${why ?? ''}`);
   }
   $('feedback').replaceChildren(...parts);
 }

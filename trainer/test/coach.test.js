@@ -43,3 +43,17 @@ test('a failed download can be tried again', async () => {
   broken = false;
   assert.ok((await coach.ask(look)).win > 0);
 });
+
+test('any choice can be explained without another download', async () => {
+  const asked = [];
+  const coach = await openCoach((path) => { asked.push(path); return read(path); });
+  const position = { ...turnStart([4200, 5100]), roll: [2, 0, 1, 1, 1, 1] };
+  const { choices } = await coach.ask({ op: 'look', position });
+  const before = asked.length;
+  const start = performance.now();
+  const details = choices.map((_, index) => coach.explain(position, index));
+  console.log(`explaining ${choices.length} choices took ${(performance.now() - start).toFixed(0)} ms`);
+  assert.ok(details[0].roll.lost > details[0].roll.lost_now);
+  assert.equal(details.filter((d) => d.bank).length, choices.filter((c) => c.kind === 'bank').length);
+  assert.equal(asked.length, before);
+});
