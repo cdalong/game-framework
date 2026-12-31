@@ -8,18 +8,18 @@ const emptyCount = () => ({ count: 0, best: 0, lost: 0 });
 
 export const emptyRecord = () => ({ shown: emptyCount(), hidden: emptyCount(), mistakes: [] });
 
-/** What a choice gives away compared with the best one, or 0 if they are as good. */
-export function cost(choices, choice) {
+/** What a choice gives away compared with the best one, or 0 if they are within `same`. */
+export function cost(choices, choice, same = SAME) {
   const lost = choices[0].win - choice.win;
-  return lost < SAME ? 0 : lost;
+  return lost < same ? 0 : lost;
 }
 
 export const isBest = (choices, choice) => cost(choices, choice) === 0;
 
 /** Adds a choice. `hidden` says whether the best move was out of sight. */
-export function note(record, { choices, choice, hidden, position }) {
+export function note(record, { choices, choice, hidden, position, same = SAME }) {
   if (choices.length < 2) return record;
-  const lost = cost(choices, choice);
+  const lost = cost(choices, choice, same);
   const key = hidden ? 'hidden' : 'shown';
   const old = record[key];
   const counted = { count: old.count + 1, best: old.best + (lost === 0), lost: old.lost + lost };

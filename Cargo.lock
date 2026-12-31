@@ -537,6 +537,7 @@ dependencies = [
  "gf-core",
  "rand",
  "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -546,6 +547,19 @@ dependencies = [
  "rand",
  "rand_chacha",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "gf-cribbage-trainer"
+version = "0.1.0"
+dependencies = [
+ "gf-components",
+ "gf-core",
+ "gf-games",
+ "gf-strategies",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

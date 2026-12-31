@@ -4,3 +4,4 @@ pub mod dice_game;
 mod random;
 
 pub use random::RandomBot;
+pub mod cribbage;

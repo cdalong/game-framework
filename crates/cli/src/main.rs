@@ -1,5 +1,6 @@
 //! The `gf` command.
 
+mod cribbage;
 mod experiment;
 mod spec;
 mod table;
@@ -12,6 +13,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use gf_core::{GameSeed, play};
 
+use cribbage::{match_cribbage, play_cribbage};
 use experiment::{
     BestRuleArgs, MatchArgs, SeatsArgs, SweepArgs, best_rule_dice, match_dice, seats_dice,
     sweep_dice,
@@ -36,7 +38,7 @@ enum Command {
     /// Play one game and print every choice.
     Play {
         game: GameName,
-        /// One strategy per seat, separated by commas, such as threshold:1.0,random
+        /// One strategy per seat, separated by commas, such as threshold:1.0,random or expert,random
         #[arg(long)]
         players: String,
         /// The same seed always gives the same game.
@@ -53,19 +55,19 @@ enum Command {
     },
     /// Try a range of settings against a baseline to find the best.
     Sweep {
-        game: GameName,
+        game: DiceOnly,
         #[command(flatten)]
         args: SweepArgs,
     },
     /// Measure how much the order of play matters, at every size of table.
     Seats {
-        game: GameName,
+        game: DiceOnly,
         #[command(flatten)]
         args: SeatsArgs,
     },
     /// Find the simple rule that loses least to perfect play.
     BestRule {
-        game: GameName,
+        game: DiceOnly,
         #[command(flatten)]
         args: BestRuleArgs,
     },
@@ -73,6 +75,15 @@ enum Command {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum GameName {
+    /// The game usually called Farkle.
+    Dice,
+    /// Cribbage for two players.
+    Cribbage,
+}
+
+/// For commands that only make sense for Dice.
+#[derive(Clone, Copy, ValueEnum)]
+enum DiceOnly {
     /// The game usually called Farkle.
     Dice,
 }
@@ -85,20 +96,30 @@ fn main() -> ExitCode {
             seed,
             rules,
         } => play_dice(&players, seed, &rules),
+        Command::Play {
+            game: GameName::Cribbage,
+            players,
+            seed,
+            rules,
+        } => play_cribbage(&players, seed, &rules),
         Command::Match {
             game: GameName::Dice,
             args,
         } => match_dice(&args),
+        Command::Match {
+            game: GameName::Cribbage,
+            args,
+        } => match_cribbage(&args),
         Command::Sweep {
-            game: GameName::Dice,
+            game: DiceOnly::Dice,
             args,
         } => sweep_dice(&args),
         Command::Seats {
-            game: GameName::Dice,
+            game: DiceOnly::Dice,
             args,
         } => seats_dice(&args),
         Command::BestRule {
-            game: GameName::Dice,
+            game: DiceOnly::Dice,
             args,
         } => best_rule_dice(&args),
     };

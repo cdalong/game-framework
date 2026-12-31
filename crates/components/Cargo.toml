@@ -10,3 +10,4 @@ publish.workspace = true
 gf-core.workspace = true
 rand.workspace = true
 serde.workspace = true
+thiserror.workspace = true
