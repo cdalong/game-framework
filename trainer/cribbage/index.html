@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cribbage trainer</title>
+<meta name="claude:search" content="A trainer for two-player cribbage. You play a whole game to 121 against a strong computer opponent, and the page shows the best throw or card with your chance of winning, why it is best, and the odds of every hand, crib and reply. It keeps a record of your choices and lets you practise any six cards. A maple pegging board on a deep teal table.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Zilla+Slab:wght@600;700&display=swap">
+<style>
+:root{color-scheme:dark;--table:#0e5460;--deep:#083942;--rail:#0a464f;--maple:#e6bd84;--grain:#d3a567;--hole:#6d4720;--card:#fffdf6;--ink:#1c2a2d;--red:#c02a2a;--soft:#b9dcdf;--gold:#ffd54a;--mine:#d7263d;--theirs:#1d3fbb;--slab:"Zilla Slab",Rockwell,Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--deep);color:#f4fbfb;font:16px/1.45 Figtree,system-ui,sans-serif;font-variant-numeric:lining-nums;overflow-x:clip}
+h1,h2,h3{font-family:var(--slab);font-weight:700;margin:0}
+h1{font-size:19px}h2{font-size:23px;line-height:1.15;margin-bottom:12px}h3{font-size:17px;margin:16px 0 8px}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#ffffff24;font-weight:600;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600}
+summary::before{content:"+";font-size:20px;width:16px}
+details[open]>summary::before{content:"–"}
+.game{background:var(--table);padding:12px 16px 24px}
+.game>*,.more{max-width:600px;margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.top button{min-height:44px;padding:4px 12px;font-size:14px}
+#board{background:linear-gradient(175deg,var(--maple),var(--grain));color:var(--ink);border-radius:14px;padding:10px 12px 12px;box-shadow:0 5px 0 #a97c43,0 9px 16px #0005}
+#board svg{display:block;width:100%;height:auto}
+.scores{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:15px}
+.scores b{font:700 24px/1 var(--slab);margin-left:6px}
+.scores i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}
+#status{display:flex;justify-content:space-between;gap:12px;margin-block:14px 8px}
+.row{display:flex;align-items:center;gap:6px;min-height:66px}
+.row>.label{font-size:14px;color:var(--soft);width:70px;flex:none}
+.card{position:relative;display:grid;place-content:center;justify-items:center;width:44px;height:62px;min-height:0;padding:0;border-radius:7px;background:var(--card);color:var(--ink);font:700 23px/1 var(--slab);box-shadow:0 2px 5px #0006;flex:none}
+.card.red{color:var(--red)}
+.card span{font-size:20px;line-height:1.1}
+.card.small{width:36px;height:50px;font-size:18px;border-radius:6px}.card.small span{font-size:16px}
+.card.other{margin-top:-10px;margin-bottom:10px}
+.card.back{background:repeating-linear-gradient(45deg,#1d3fbb 0 4px,#3b5ad0 4px 8px);border:3px solid var(--card)}
+#theirs-left{gap:5px}
+#pile{display:flex;gap:4px;flex-wrap:wrap;flex:1;padding-top:10px}
+#count{font:700 24px/1 var(--slab);margin-left:auto;white-space:nowrap}
+#hand{display:grid;grid-template-columns:repeat(6,minmax(0,78px));justify-content:center;gap:7px;margin-top:18px}
+#hand .card{width:100%;height:auto;aspect-ratio:5/7;font-size:clamp(24px,7.5vw,34px);transition:transform .15s}
+#hand .card span{font-size:.85em}
+#hand .card.best{outline:4px solid var(--gold);outline-offset:2px}
+#hand .card[aria-pressed=true]{transform:translateY(-10px);background:var(--gold)}
+#hand .card:disabled{opacity:.55}
+#hint{text-align:center;min-height:24px;margin:12px 0}
+#go{width:100%;min-height:56px;background:var(--card);color:var(--ink);font-weight:600}
+#go.best{background:var(--gold)}#go:disabled{opacity:.4}
+#advice{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--rail)}
+#advice strong{display:block;font:700 21px/1.25 var(--slab)}
+#advice span{font-size:15px;color:var(--soft)}
+#advice button{flex:none}
+#feedback{margin:12px 0 0}#feedback b{color:var(--gold)}
+#problem{padding:12px 14px;border-radius:12px;background:var(--card);color:var(--ink);margin-block:12px}
+#problem button{background:var(--ink);color:var(--card);margin-top:8px}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:15px}
+.switch input{width:22px;height:22px;accent-color:var(--gold)}
+#counts{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+#counts li{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 14px;border-radius:12px;background:var(--rail)}
+#counts b{font:700 24px/1 var(--slab)}
+#counts div{display:flex;gap:5px;grid-column:1/-1}
+#counts p{grid-column:1/-1;margin:0;font-size:15px;color:var(--soft)}
+#counts .cut{margin-left:8px;outline:2px solid var(--gold)}
+.more{padding:22px 16px 48px;display:grid;gap:24px}
+.more ol,.more ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#reasons p{margin:0 0 12px}
+#options summary,.breakdown li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;min-height:44px;align-content:center;font-weight:400}
+#options summary::before{content:none}
+.breakdown li{min-height:0}
+u{grid-column:1/-1;height:6px;border-radius:3px;background:#ffffff1c;text-decoration:none;overflow:hidden}
+u i{display:block;height:100%;background:var(--soft)}
+#options li:first-child summary u i{background:var(--gold)}
+u.bad i{background:#ff9466}
+.breakdown{padding:14px;border-radius:12px;background:var(--rail);font-size:15px}
+.breakdown h3:first-child{margin-top:0}
+.cuts{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;text-align:center;font-size:14px}
+.cuts span{display:grid;padding:4px 0;border-radius:5px;background:#ffffff14}
+.cuts b{font:700 17px/1.2 var(--slab)}
+.cuts .top-cut{background:var(--gold);color:var(--ink)}
+.note{font-size:15px;color:var(--soft);margin:12px 0 0}
+table{border-collapse:collapse;width:100%;margin-top:14px}
+td{padding:6px 12px 6px 0;border-top:1px solid #ffffff26}td:last-child{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
+#log li{display:flex;gap:10px;align-items:baseline;font-size:15px}
+#log li.ends{padding-bottom:10px;border-bottom:1px solid #ffffff26}
+#log span:first-child{width:72px;flex:none;color:var(--soft)}
+.tally{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tally p{margin:0;padding:12px 14px;border-radius:12px;background:var(--rail);font-size:15px}
+.tally b{display:block;font:700 28px/1.2 var(--slab)}
+#mistakes{margin-top:14px}
+#mistakes li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:10px;border-top:1px solid #ffffff26;font-size:15px}
+#mistakes button{flex:none}
+form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+form label{font-size:15px}
+form input[type=number]{display:block;width:100%;min-height:48px;padding:8px 12px;margin-top:4px;border:1px solid #ffffff50;border-radius:10px;background:var(--rail);font-size:16px}
+form .switch,form>button,form p,#pick-cards{grid-column:1/-1;margin:0}
+#pick-cards{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+#pick-cards button{min-height:44px;padding:0;border-radius:6px;background:var(--card);color:var(--ink);font:700 17px/1 var(--slab)}
+#pick-cards .red{color:var(--red)}
+#pick-cards button[aria-pressed=true]{background:var(--gold)}
+@media(min-width:960px){
+body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100vh}
+.game{padding:32px}.more{padding:32px;margin:0;align-content:start}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="game">
+<div class="top"><h1>Cribbage trainer</h1><button id="new">New game</button></div>
+<div id="board">
+<div class="scores"><span><i style="background:var(--mine)"></i>You<b id="my-total">0</b></span><span><i style="background:var(--theirs)"></i>Opponent<b id="their-total">0</b></span></div>
+<svg id="pegs" viewBox="0 0 442 102" role="img" aria-label="Pegging board"></svg>
+</div>
+<div id="status"><span id="turn">Loading the coach</span><span id="chance"></span></div>
+<div id="problem" role="alert" hidden><span></span><br><button>Try again</button></div>
+<div id="playing">
+<div class="row"><span class="label">Opponent</span><div id="theirs-left" class="row"></div></div>
+<div class="row" id="middle"><span class="label">Starter</span><div id="starter"></div><div id="pile"></div><span id="count"></span></div>
+<div id="hand"></div>
+</div>
+<ul id="counts" hidden></ul>
+<p id="hint" aria-live="polite"></p>
+<button id="go" hidden></button>
+<div id="advice" hidden><div><span></span><strong></strong></div><button id="pick" hidden></button><button id="reveal" hidden>Show it</button></div>
+<label class="switch"><input type="checkbox" id="hide"> Hide the best move until I choose</label>
+<p id="feedback" aria-live="polite" hidden></p>
+</main>
+<div class="more">
+<section id="why" hidden><h2>Why this move</h2><div id="reasons"></div></section>
+<details id="all" hidden><summary>All choices</summary><ol id="options"></ol></details>
+<section id="played" hidden><h2>Cards played</h2><ul id="log"></ul></section>
+<section><h2>Your choices</h2><div class="tally" id="tally"></div><ul id="mistakes"></ul></section>
+<details id="practise"><summary>Practise a hand</summary>
+<form novalidate>
+<div id="pick-cards" role="group" aria-label="Your six cards"></div>
+<label>Your score<input id="my-score" type="number" inputmode="numeric" value="0"></label>
+<label>Opponent’s score<input id="their-score" type="number" inputmode="numeric" value="0"></label>
+<label class="switch"><input type="checkbox" id="i-deal"> I deal, so the crib is mine</label>
+<p id="practise-problem" role="alert" hidden></p>
+<button type="submit">Play from here</button>
+</form></details>
+<details><summary>Scoring and rules</summary>
+<table><tr><td>Each way to make 15</td><td>2</td></tr><tr><td>Each pair</td><td>2</td></tr><tr><td>Run of three or more</td><td>1 a card</td></tr><tr><td>Four cards of one suit in your hand</td><td>4</td></tr><tr><td>All five of one suit, in a hand or crib</td><td>5</td></tr><tr><td>Jack of the starter’s suit</td><td>1</td></tr><tr><td>Jack turned up as the starter, for the dealer</td><td>2</td></tr></table>
+<table><tr><td>Making 15 or 31 in the card play</td><td>2</td></tr><tr><td>Pair, three or four of a kind in a row</td><td>2, 6, 12</td></tr><tr><td>Run, in any order</td><td>1 a card</td></tr><tr><td>Go, or the last card</td><td>1</td></tr></table>
+<p>Each player throws two of six cards to the crib, which belongs to the dealer. The other player leads and counts first. The first to 121 wins at once, and points are always counted for you.</p>
+</details>
+<details><summary>How sure is the best move?</summary>
+<p>Cribbage hides cards, so nobody has worked out perfect play. The coach draws thousands of hands the opponent could hold, leaving out those that don’t fit the cards seen, and works out how often each choice wins against a strong player. Choices within 0.2 points of the best are too close to call, and both count as best.</p>
+</details>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

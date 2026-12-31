@@ -31,3 +31,13 @@ Cribbage hides cards, so it can't be solved exactly the way Dice was.
 
 The saved tables hold average crib points for every pair thrown, average card play points for every four cards kept, how
 often each rank is kept, and the chance of winning from every pair of scores. `cribbage-tables` makes them by self-play.
+
+## What was measured
+
+- Playing by the advice beats the `expert` 61.7% of the time (59.2% to 64.2%, 1,500 games, 150 hands drawn for each
+  choice). The trainer draws 3,000 to 4,000, and its opponent plays by the same advice.
+- Most of the gain is in the card play: following the advice only there wins 58%. Letting the model player stray from the
+  `expert`'s choices, so that the advice doesn't lean on one exact opponent, cost nothing.
+- Dealing first wins 56.0% of games between two experts.
+- With that many hands, close win chances move by about 0.1 points from one draw to another. Choices within 0.2 points of the
+  best count as equally good.

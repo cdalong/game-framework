@@ -551,6 +551,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gf-cribbage-trainer"
+version = "0.1.0"
+dependencies = [
+ "gf-components",
+ "gf-core",
+ "gf-games",
+ "gf-strategies",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "gf-experiments"
 version = "0.1.0"
 dependencies = [

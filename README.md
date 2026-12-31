@@ -2,8 +2,9 @@
 
 An engine for simulating board, card and dice games, to find out which strategies work.
 
-One game is playable so far: **Dice**, the game usually called Farkle. The
-[design](docs/superpowers/specs/2026-12-24-game-framework-design.md) covers the rules in play and what comes next.
+Two games are playable here: **Dice**, the game usually called Farkle, and **cribbage** for two. The
+[design](docs/superpowers/specs/2026-12-24-game-framework-design.md) covers the rules of Dice and what comes next, and
+cribbage has [its own](docs/superpowers/specs/2026-12-31-cribbage-design.md).
 
 ## Setup
 
@@ -34,15 +35,39 @@ House rules are options on every command: `--dice`, `--entry`, `--target`, `--st
 banked. That player keeps their points either way. With `--strict-finish`, a roll loses the turn if all its scoring
 dice together would go past the target, even if keeping only some of them would have been safe.
 
+### Cribbage
+
+```sh
+cargo run --release -- play cribbage --players expert,random --seed 3
+cargo run --release -- match cribbage --players advice:150,expert --games 1000 --out results/cribbage
+```
+
+| Strategy | How it plays |
+|---|---|
+| `random` | Picks any legal move |
+| `expert` | Plays for the most points on average, whatever the score |
+| `advice:<hands>` | Plays for the best chance of winning, as the trainer advises. It draws this many hands that the other player may hold, 200 unless given |
+
+The bots use tables made by playing against each other. They only need making again if the rules or the `expert`
+change, which takes a few minutes:
+
+```sh
+cargo run --release -p gf-strategies --bin cribbage-tables -- crates/strategies/src/cribbage/tables.bin
+```
+
 ## Learn the best move
 
 The Dice trainer is a page for a phone where you play against perfect play, with `--stealing` and
 `--strict-finish` on. Every roll shows the best move and the win chance of every choice, or hides them until you
 have chosen. Building it needs [rustup](https://rustup.rs), and running its tests needs [Node](https://nodejs.org) 22.
 
+The cribbage trainer works the same way for a whole game to 121. Every throw and card shows the best move, the reasons
+for it, and the odds of each hand, crib and reply. Cribbage hides cards, so its best move is a close estimate, not exact.
+
 ```sh
 trainer/build.sh
-python3 -m http.server --directory results/trainer
+python3 -m http.server --directory results/trainer            # dice
+python3 -m http.server --directory results/cribbage-trainer   # cribbage
 ```
 
 Then open <http://localhost:8000>. The page needs no server of its own: any place that serves files will do.
@@ -108,14 +133,15 @@ Each crate may use only the ones above it. `analysis` holds the Python.
 | Crate | Holds |
 |---|---|
 | `crates/core` | What a game and a strategy must provide, seeded randomness, and the runner that plays one game |
-| `crates/components` | Parts that games share, such as dice |
+| `crates/components` | Parts that games share, such as dice and cards |
 | `crates/games` | The rules of each game, and nothing else |
 | `crates/strategies` | Bots, the exact solver for Dice and the search for the best simple rule |
 | `crates/experiments` | Many games at once, win rates, sweeps and recording |
 | `crates/cli` | The `gf` command |
 | `crates/trainer` | The coach behind the Dice trainer, compiled for the browser |
+| `crates/cribbage-trainer` | The same for the cribbage trainer |
 
-`trainer` holds the trainer's page and its tests.
+`trainer` holds the trainers' pages and their tests.
 
 ## Checks
 
