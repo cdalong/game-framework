@@ -239,6 +239,11 @@ impl TurnTable {
         self.rolls[0][usize::from(self.full_set) - 1]
     }
 
+    /// The turn total that wins the game, in steps.
+    pub(super) fn most(&self) -> usize {
+        self.bank.len() - 1
+    }
+
     fn after(&self, turn: usize, keep: &Keep, then: Then) -> f64 {
         let turn = turn + steps(keep.points);
         match then {

@@ -15,7 +15,7 @@ mod threshold;
 pub use exact::{cost, exact_win_rate};
 pub use optimal::Optimal;
 pub use policy::{DiceGamePolicy, PolicyBot};
-pub use saved::{Saved, SavedError};
+pub use saved::{Banked, Ends, Saved, SavedError};
 pub use search::{best_rule, improve_rule};
 pub use solver::{Solution, TurnTable, solve};
 pub use threshold::{KeepRule, Threshold};

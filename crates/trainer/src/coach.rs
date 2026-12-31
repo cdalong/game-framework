@@ -1,9 +1,9 @@
-use gf_components::dice::DiceCounts;
+use gf_components::dice::{DiceCounts, all_rolls};
 use gf_core::{Game, GameSeed, Turn};
 use gf_games::dice_game::{
     DiceGame, DiceGameAction, DiceGameSettings, DiceGameState, Keep, Then, keeps,
 };
-use gf_strategies::dice_game::Saved;
+use gf_strategies::dice_game::{Banked, Saved};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -38,6 +38,8 @@ enum Request {
         #[serde(default)]
         dice: DiceCounts,
     },
+    /// What is behind the win chance of a choice, by its place in the reply to `Look`.
+    Explain { position: Position, choice: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +98,54 @@ struct Choice {
     win: Option<f64>,
 }
 
+/// What a choice's win chance is made of.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Detail {
+    Roll(RollDetail),
+    Bank(BankDetail),
+}
+
+/// The win chance is `lost * lost_win + (1 - lost) * bank_win`.
+#[derive(Serialize)]
+struct RollDetail {
+    /// The chance that the next roll loses the turn.
+    lost_now: f64,
+    /// The chance that this roll or a later one does, with perfect play.
+    lost: f64,
+    /// The chance of winning the game after losing the turn.
+    lost_win: f64,
+    /// The average turn banked, leaving out lost turns.
+    average: f64,
+    /// The chance of winning the game after banking, on average.
+    bank_win: f64,
+    banks: Vec<BankChance>,
+}
+
+#[derive(Serialize)]
+struct BankChance {
+    points: u32,
+    chance: f64,
+}
+
+#[derive(Serialize)]
+struct BankDetail {
+    /// Whether banking wins the game.
+    wins: bool,
+    /// What the opponent may steal.
+    offer: Option<OfferDetail>,
+}
+
+#[derive(Serialize)]
+struct OfferDetail {
+    dice: u8,
+    /// The chance that the opponent's first roll with these dice keeps their turn going.
+    scores: f64,
+    /// The opponent's chance of winning if they steal, and if they start fresh.
+    steal: f64,
+    fresh: f64,
+}
+
 #[derive(Debug, Error)]
 enum RequestError {
     #[error(transparent)]
@@ -106,6 +156,8 @@ enum RequestError {
     NotRolled,
     #[error("Those dice don't all score")]
     NoScore,
+    #[error("The saved play for these scores isn't here yet")]
+    NotLoaded,
     #[error("That isn't allowed here")]
     NotAllowed,
 }
@@ -155,23 +207,25 @@ impl Coach {
 
     /// Answers a request in JSON. A request that makes no sense gets `{"error": "..."}`.
     pub fn handle(&self, request: &str) -> String {
-        let reply = self.answer(request).map_or_else(
-            |error| serde_json::to_string(&serde_json::json!({ "error": error.to_string() })),
-            |reply| serde_json::to_string(&reply),
-        );
-        reply.expect("replies are plain data")
+        self.answer(request)
+            .unwrap_or_else(|error| serde_json::json!({ "error": error.to_string() }).to_string())
     }
 
-    fn answer(&self, request: &str) -> Result<Reply, RequestError> {
-        match serde_json::from_str(request)? {
-            Request::Look { position } => Ok(self.look(&self.state(&position)?)),
-            Request::Roll { position, seed } => self.roll(self.state(&position)?, seed),
+    fn answer(&self, request: &str) -> Result<String, RequestError> {
+        let reply = match serde_json::from_str(request)? {
+            Request::Look { position } => self.look(&self.state(&position)?),
+            Request::Roll { position, seed } => self.roll(self.state(&position)?, seed)?,
             Request::Act {
                 position,
                 kind,
                 dice,
-            } => self.act(self.state(&position)?, kind, dice),
-        }
+            } => self.act(self.state(&position)?, kind, dice)?,
+            Request::Explain { position, choice } => {
+                let detail = self.explain(&self.state(&position)?, choice)?;
+                return Ok(serde_json::to_string(&detail)?);
+            }
+        };
+        Ok(serde_json::to_string(&reply)?)
     }
 
     fn state(&self, position: &Position) -> Result<DiceGameState, PositionError> {
@@ -237,6 +291,66 @@ impl Coach {
         }
         self.game.apply(&mut state, &action);
         Ok(self.look(&state))
+    }
+
+    fn explain(&self, state: &DiceGameState, choice: usize) -> Result<Detail, RequestError> {
+        let reply = self.look(state);
+        let choice = reply.choices.get(choice).ok_or(RequestError::NotAllowed)?;
+        let (me, opponent) = (state.scores[state.current], state.scores[1 - state.current]);
+        let table = self.saved.turn(me, opponent);
+        let table = table.ok_or(RequestError::NotLoaded)?;
+        if choice.kind == Kind::Bank {
+            let score = me + choice.turn_points;
+            let (points, dice) = (choice.turn_points, choice.dice_left);
+            let wins = score == self.game.settings().target;
+            let offer = if wins {
+                None
+            } else {
+                self.saved.offer(score, opponent, points, dice)
+            };
+            return Ok(Detail::Bank(BankDetail {
+                wins,
+                offer: offer.map(|(steal, fresh)| OfferDetail {
+                    dice,
+                    scores: self.scores(dice, self.game.settings().target - opponent - points),
+                    steal,
+                    fresh,
+                }),
+            }));
+        }
+        let ends = self
+            .saved
+            .ends(&table, choice.turn_points, choice.dice_left);
+        let banked: f64 = ends.banks.iter().map(|b| b.chance).sum();
+        let average = |of: &dyn Fn(&Banked) -> f64| {
+            let total: f64 = ends.banks.iter().map(|b| b.chance * of(b)).sum();
+            if banked > 0.0 { total / banked } else { 0.0 }
+        };
+        Ok(Detail::Roll(RollDetail {
+            lost_now: ends.lost_now,
+            lost: ends.lost,
+            lost_win: 1.0 - self.saved.start_value(opponent, me),
+            average: average(&|b| f64::from(b.points)),
+            bank_win: average(&|b| b.win),
+            banks: ends
+                .banks
+                .iter()
+                .map(|b| BankChance {
+                    points: b.points,
+                    chance: b.chance,
+                })
+                .collect(),
+        }))
+    }
+
+    /// The chance that a roll of `dice` dice keeps the turn going for a player who needs `needed`.
+    fn scores(&self, dice: u8, needed: u32) -> f64 {
+        let rules = self.game.settings();
+        let rolls = all_rolls(dice).into_iter();
+        rolls
+            .filter(|(roll, _)| !rules.loses_turn(&keeps(rules, roll), needed))
+            .map(|(_, chance)| chance)
+            .sum()
     }
 
     fn look(&self, state: &DiceGameState) -> Reply {

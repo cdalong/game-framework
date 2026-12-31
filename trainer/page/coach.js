@@ -29,10 +29,13 @@ export async function openCoach(read) {
   };
 
   return {
+    /** What is behind the win chance of a choice, by its place in the latest look at `position`. */
+    explain: (position, choice) => call({ op: 'explain', position, choice }),
+
     /** Answers a request, once the saved play for the scores it leads to is here. */
     async ask(request) {
       const reply = call(request);
-      if (reply.needs === null) return reply;
+      if (!reply.needs) return reply;
       const steals = await read(`data/steals-${reply.needs}.txt`);
       if (!wasm.add_steals(reply.needs, ...give(decode(steals)))) throw new Error('The saved answers don’t fit this version');
       const { rolled, result } = reply;

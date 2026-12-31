@@ -89,6 +89,28 @@ test('the best move stays hidden until a choice is made', async (t) => {
   assert.equal((await saved(page)).record.hidden.count, 1);
 });
 
+test('the best move is explained, with its chances', async (t) => {
+  const page = await open(t, rolled([2, 0, 1, 1, 1, 1]));
+  await page.locator('#why', { hasText: 'Banking 250 now wins' }).waitFor();
+  assert.match(await text(page, 'why'), /This roll loses the turn\s*7\.7%/);
+  assert.match(await text(page, 'why'), /Rolling 4 dice loses it/);
+  await page.locator('#all > summary').tap();
+  await page.locator('#options details').nth(1).locator('summary').tap();
+  await page.locator('#options details[open]', { hasText: 'Average bank otherwise' }).waitFor();
+  await tap(page, 1, 1);
+  await page.locator('#roll').tap();
+  await page.locator('#feedback', { hasText: 'Rolling 5 dice loses the turn' }).waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
+test('the reason stays hidden with the best move', async (t) => {
+  const page = await open(t, { ...rolled([2, 0, 1, 1, 1, 1]), hide: true });
+  await page.locator('#reveal').waitFor();
+  assert.ok(await page.locator('#why').isHidden());
+  await page.locator('#reveal').tap();
+  await page.locator('#why', { hasText: 'Banking 250 now wins' }).waitFor();
+});
+
 test('only dice that score can be kept', async (t) => {
   const page = await open(t, rolled([2, 0, 1, 1, 1, 1]));
   await tap(page, 3);

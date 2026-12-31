@@ -124,6 +124,76 @@ fn offers_are_coached() {
     );
 }
 
+fn explain(coach: &Coach, position: &Value, choice: usize) -> Value {
+    ask(
+        coach,
+        json!({"op": "explain", "position": position, "choice": choice}),
+    )
+}
+
+#[test]
+fn rolling_is_explained_by_how_the_turn_can_end() {
+    let coach = coach_for([5_100]);
+    let position = rolled([4_200, 5_100], 0, [2, 0, 1, 1, 1, 1]);
+    let best = look(&coach, position.clone())["choices"][0].clone();
+    let roll = &explain(&coach, &position, 0)["roll"];
+    let number = |name: &str| roll[name].as_f64().unwrap();
+    assert!((number("lost_now") - 600.0 / 7_776.0).abs() < 1e-9);
+    assert!(number("lost") > number("lost_now"));
+    let value = number("lost") * number("lost_win") + (1.0 - number("lost")) * number("bank_win");
+    assert!((value - best["win"].as_f64().unwrap()).abs() < 1e-6);
+    let banks = roll["banks"].as_array().unwrap();
+    let sum = |of: &dyn Fn(&Value) -> f64| banks.iter().map(of).sum::<f64>();
+    let chance = |bank: &Value| bank["chance"].as_f64().unwrap();
+    assert!((sum(&chance) + number("lost") - 1.0).abs() < 1e-9);
+    let average = sum(&|b| chance(b) * b["points"].as_f64().unwrap()) / sum(&chance);
+    assert!((average - number("average")).abs() < 1e-6);
+}
+
+#[test]
+fn banking_is_explained_by_what_the_opponent_can_do() {
+    let coach = coach_for([5_100]);
+    let position = rolled([4_200, 5_100], 400, [1, 0, 0, 1, 1, 0]);
+    let reply = look(&coach, position.clone());
+    let choices = reply["choices"].as_array().unwrap();
+    let index = choices
+        .iter()
+        .position(|c| c["kind"] == "bank" && c["turn_points"] == 550);
+    let bank = &explain(&coach, &position, index.unwrap())["bank"];
+    assert_eq!(bank["wins"], false);
+    let offer = &bank["offer"];
+    assert_eq!(offer["dice"], 1);
+    let (steal, fresh) = (
+        offer["steal"].as_f64().unwrap(),
+        offer["fresh"].as_f64().unwrap(),
+    );
+    let win = choices[index.unwrap()]["win"].as_f64().unwrap();
+    assert!((1.0 - steal.max(fresh) - win).abs() < 1e-9);
+    assert!((offer["scores"].as_f64().unwrap() - 2.0 / 6.0).abs() < 1e-9);
+
+    let winning = rolled([9_900, 5_100], 0, [1, 2, 2, 1, 0, 0]);
+    let bank = &explain(&coach, &winning, 0)["bank"];
+    assert_eq!(
+        (&bank["wins"], &bank["offer"]),
+        (&json!(true), &Value::Null)
+    );
+}
+
+#[test]
+fn both_answers_to_an_offer_are_explained() {
+    let coach = coach_for([5_100]);
+    let mut position = between_rolls([4_200, 5_100], 0, 6);
+    position["offer"] = json!({"points": 900, "dice": 3});
+    let steal = explain(&coach, &position, 0);
+    assert!((steal["roll"]["lost_now"].as_f64().unwrap() - 60.0 / 216.0).abs() < 1e-9);
+    let fresh = explain(&coach, &position, 1);
+    assert!(fresh["roll"]["lost_now"].as_f64().unwrap() < 0.05);
+    assert_eq!(
+        error(&explain(&coach, &position, 2)),
+        "That isn't allowed here"
+    );
+}
+
 #[test]
 fn says_which_table_is_missing() {
     let coach = coach_for([5_100]);
